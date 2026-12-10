@@ -1,13 +1,24 @@
+# Node.js dependencies
 node_modules/
+
+# Environment secrets
 .env
 .env.*
+
+# Generated Prisma client
 generated/
+
+# Uploaded files
 uploads/*
 !uploads/.gitkeep
+
+# Local AI tool configuration
 .agents/
 .claude/
 .windsurf/
 skills-lock.json
+
+# Logs and operating system files
 *.log
 .DS_Store
 Thumbs.db

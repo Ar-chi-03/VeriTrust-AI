@@ -3,10 +3,13 @@ import fs from "fs";
 import crypto from "crypto";
 import { prisma } from "../prismaClient.js";
 
+// DEMO ONLY: synthetic restricted-rights registry
 const restrictedHashes = new Set([
   "24a95d4afc345bfaa35407542be896188e6166c1d895246ce0eb5e0ed2b34c99"
 ]);
 
+// DEMO ONLY: synthetic trusted registry
+// Add the SHA-256 hash of a test image here to demonstrate GO.
 const trustedHashes = new Set([
   "c5259b31bdd14ee02837d3c0ed4742ef00f6cde00f8c5003a126d6107a626eaf"
 ]);
@@ -88,7 +91,7 @@ export const verifyAsset = async (req, res) => {
         assetId: id,
         decision: "BLOCK",
         sha256: currentHash,
-        evidence: ["SHA-256 integrity check failed."]
+        evidence: ["SHA-256 integrity check failed. File may have changed."]
       });
     }
 
