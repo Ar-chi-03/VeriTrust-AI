@@ -1,4 +1,4 @@
-
+﻿
 import { prisma } from "../prismaClient.js";
 import crypto from "crypto";
 import fs from "fs";
@@ -162,7 +162,7 @@ export const uploadAsset = async (req, res) => {
     const asset = await prisma.asset.create({
       data: {
         filename: req.file.originalname,
-        type: "image",
+        type: req.file.mimetype.startsWith("video/") ? "video" : "image",
         filePath: req.file.path,
         mimeType: req.file.mimetype,
         size: req.file.size,
@@ -172,7 +172,7 @@ export const uploadAsset = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "Image uploaded successfully.",
+      message: `${req.file.mimetype.startsWith("video/") ? "Video" : "Image"} uploaded successfully.`,
       asset
     });
 
@@ -190,3 +190,4 @@ export const uploadAsset = async (req, res) => {
     });
   }
 };
+

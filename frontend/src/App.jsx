@@ -1,4 +1,4 @@
-
+﻿
 import { useState } from 'react'
 
 import {
@@ -91,17 +91,20 @@ function App() {
     const validTypes = [
       'image/jpeg',
       'image/png',
-      'image/webp'
+      'image/webp',
+      'video/mp4',
+      'video/webm',
+      'video/quicktime'
     ]
 
     if (!validTypes.includes(selected.type)) {
-      setFileError('Please select a JPEG, PNG, or WEBP image.')
+      setFileError('Please select a JPEG, PNG, WEBP image or MP4, WEBM, MOV video.')
       e.target.value = ''
       return
     }
 
-    if (selected.size > 5 * 1024 * 1024) {
-      setFileError('Image must be 5 MB or smaller.')
+    if (selected.size > 50 * 1024 * 1024) {
+      setFileError('File must be 50 MB or smaller.')
       e.target.value = ''
       return
     }
@@ -850,7 +853,7 @@ function App() {
                   <div>
                     <h3 className="text-xl font-bold">Upload your image</h3>
                     <p className={`mt-2 text-sm ${muted}`}>
-                      Supported formats: JPEG, PNG and WEBP. Maximum size: 5 MB.
+                      Supported formats: JPEG, PNG, WEBP, MP4, WEBM and MOV. Maximum size: 50 MB.
                     </p>
                   </div>
                   <CloudUpload size={32} className="text-violet-400" />
@@ -863,7 +866,7 @@ function App() {
                   </div>
 
                   <h4 className="text-xl font-bold">
-                    Select an image to review
+                    Select an image or video to review
                   </h4>
 
                   <p className={`mt-3 text-sm ${muted}`}>
@@ -876,7 +879,7 @@ function App() {
 
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
                     onChange={handleFile}
                     className="hidden"
                   />
@@ -917,11 +920,19 @@ function App() {
                     </div>
 
                     {preview && (
-                      <img
-                        src={preview}
-                        alt="Selected image preview"
-                        className="mt-6 max-h-80 w-full rounded-xl object-contain"
-                      />
+                      file?.type?.startsWith('video/') ? (
+                        <video
+                          src={preview}
+                          controls
+                          className="mt-6 max-h-80 w-full rounded-xl bg-black object-contain"
+                        />
+                      ) : (
+                        <img
+                          src={preview}
+                          alt="Selected image preview"
+                          className="mt-6 max-h-80 w-full rounded-xl object-contain"
+                        />
+                      )
                     )}
                   </div>
                 )}
@@ -937,7 +948,7 @@ function App() {
                     disabled={!file || loading}
                     className="rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-7 py-4 font-bold text-white shadow-lg shadow-violet-500/20 disabled:opacity-40"
                   >
-                    {loading ? 'Verifying Image...' : 'Start Review →'}
+                    {loading ? 'Verifying Media...' : 'Start Review →'}
                   </button>
                 </div>
 
@@ -947,7 +958,7 @@ function App() {
                     <div className="mb-4 flex items-center gap-3">
                       <ScanSearch className="animate-pulse text-violet-400" />
                       <p className="font-semibold">
-                        Uploading and verifying image...
+                        Uploading and verifying media...
                       </p>
                     </div>
 
@@ -1486,3 +1497,4 @@ function App() {
 }
 
 export default App
+

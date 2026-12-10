@@ -1,5 +1,4 @@
-
-import multer from "multer";
+﻿import multer from "multer";
 import path from "path";
 import crypto from "crypto";
 
@@ -20,13 +19,16 @@ const fileFilter = (req, file, cb) => {
   const allowedTypes = [
     "image/jpeg",
     "image/png",
-    "image/webp"
+    "image/webp",
+    "video/mp4",
+    "video/webm",
+    "video/quicktime"
   ];
 
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error("Only JPG, PNG, and WEBP images are allowed."));
+    cb(new Error("Only JPG, PNG, WEBP images and MP4, WEBM, MOV videos are allowed."));
   }
 };
 
@@ -34,7 +36,7 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: 5 * 1024 * 1024
+    fileSize: 50 * 1024 * 1024
   }
 });
 
