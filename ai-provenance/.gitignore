@@ -1,0 +1,15 @@
+venv/
+__pycache__/
+*.pyc
+.env
+tmp/
+results*/
+manifest.json
+out.json
+ela.png
+*.safetensors
+*.bin
+test-images/real/*
+test-images/ai/*
+!test-images/real/.gitkeep
+!test-images/ai/.gitkeep

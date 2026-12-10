@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pillow
+numpy
+# AI-image detector (pretrained model from Hugging Face)
+transformers
+torch
+# C2PA content credentials (optional but recommended)
+c2pa-python
+pillow-heif
