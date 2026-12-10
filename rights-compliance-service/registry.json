@@ -1,0 +1,30 @@
+
+[
+  {
+    "id": "REG001",
+    "name": "Nova Demo Logo",
+    "category": "Trademark",
+    "owner": "Nova Demo Company",
+    "image": "registry/protected_images/nova_logo.png",
+    "rights_status": "protected",
+    "requires_approval": true
+  },
+  {
+    "id": "REG002",
+    "name": "Orbit Demo Logo",
+    "category": "Trademark",
+    "owner": "Orbit Demo Company",
+    "image": "registry/protected_images/orbit_logo.png",
+    "rights_status": "protected",
+    "requires_approval": true
+  },
+  {
+    "id": "REG003",
+    "name": "Pixel Demo Logo",
+    "category": "Copyright",
+    "owner": "Pixel Demo Studio",
+    "image": "registry/protected_images/pixel_logo.png",
+    "rights_status": "protected",
+    "requires_approval": false
+  }
+]

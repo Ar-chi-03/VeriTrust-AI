@@ -1,0 +1,10 @@
+
+{
+  "similarity_threshold": 85,
+  "require_approval_for_registered_matches": true,
+  "blocked_asset_ids": [
+    "REG002"
+  ],
+  "blocked_categories": [],
+  "policy_name": "VERITRUST Demo Brand Policy"
+}
