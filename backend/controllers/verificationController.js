@@ -206,11 +206,20 @@ export const verifyAsset = async (req, res) => {
       data: { status: decision }
     });
 
+    const certSecret = process.env.CERT_SECRET || "veritrust-ai-techgium-2026-hmac-key";
+    const certificateSignature = decision === "GO"
+      ? crypto
+          .createHmac("sha256", certSecret)
+          .update(`${id}:${currentHash || ""}:${decision}`)
+          .digest("hex")
+      : null;
+
     return res.json({
       success: true,
       assetId: id,
       decision,
       sha256: currentHash,
+      certificateSignature,
       aiAnalysis,
       rightsAnalysis,
       evidence

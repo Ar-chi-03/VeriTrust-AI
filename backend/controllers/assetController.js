@@ -1,4 +1,4 @@
-﻿
+
 import { prisma } from "../prismaClient.js";
 import crypto from "crypto";
 import fs from "fs";
@@ -191,3 +191,51 @@ export const uploadAsset = async (req, res) => {
   }
 };
 
+
+export const reviewAsset = async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const { decision, notes } = req.body;
+
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid asset ID." });
+    }
+
+    if (!["GO", "BLOCK"].includes(String(decision).toUpperCase())) {
+      return res.status(400).json({ success: false, message: "Human review decision must be GO or BLOCK." });
+    }
+
+    const finalDecision = String(decision).toUpperCase();
+
+    const asset = await prisma.asset.findUnique({ where: { id } });
+    if (!asset) {
+      return res.status(404).json({ success: false, message: "Asset not found." });
+    }
+
+    const updated = await prisma.asset.update({
+      where: { id },
+      data: { status: finalDecision }
+    });
+
+    const certSecret = process.env.CERT_SECRET || "veritrust-ai-techgium-2026-hmac-key";
+    const signature = finalDecision === "GO"
+      ? crypto
+          .createHmac("sha256", certSecret)
+          .update(`${updated.id}:${updated.sha256 || ""}:${finalDecision}`)
+          .digest("hex")
+      : null;
+
+    return res.status(200).json({
+      success: true,
+      decision: finalDecision,
+      asset: updated,
+      certificateSignature: signature,
+      auditNote: notes
+        ? `Human reviewer (${finalDecision}): ${notes}`
+        : `Human reviewer approved final decision: ${finalDecision}`
+    });
+  } catch (error) {
+    console.error("Human review error:", error);
+    return res.status(500).json({ success: false, message: "Failed to record human review." });
+  }
+};

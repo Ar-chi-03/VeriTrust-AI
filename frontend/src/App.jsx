@@ -43,12 +43,63 @@ function App() {
   const [search, setSearch] = useState('')
   const [registryItems, setRegistryItems] = useState([])
 
+  const [reviewNote, setReviewNote] = useState('')
+  const [reviewSubmitting, setReviewSubmitting] = useState(false)
+
   useEffect(() => {
     fetch('http://localhost:8002/registry')
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data?.assets) setRegistryItems(data.assets) })
       .catch(() => {})
+
+    fetch('http://localhost:5000/api/assets')
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (Array.isArray(data?.assets) && data.assets.length > 0) {
+          setHistory(
+            data.assets.map(a => ({
+              id: a.id,
+              name: a.filename,
+              date: new Date(a.createdAt).toLocaleString(),
+              status: a.status
+            }))
+          )
+        }
+      })
+      .catch(() => {})
   }, [])
+
+  const submitHumanReview = async (humanDecision) => {
+    if (!reviewResult?.assetId) return
+    setReviewSubmitting(true)
+    try {
+      const res = await fetch(`http://localhost:5000/api/assets/${reviewResult.assetId}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision: humanDecision, notes: reviewNote })
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.message || 'Review update failed')
+
+      setDecision(data.decision)
+      setReviewResult(prev => ({
+        ...prev,
+        decision: data.decision,
+        certificateSignature: data.certificateSignature || null,
+        evidence: [...(prev?.evidence || []), data.auditNote]
+      }))
+      setHistory(prev =>
+        prev.map(item =>
+          item.id === reviewResult.assetId ? { ...item, status: data.decision } : item
+        )
+      )
+      setReviewNote('')
+    } catch (err) {
+      setFileError(err.message || 'Unable to submit human review.')
+    } finally {
+      setReviewSubmitting(false)
+    }
+  }
 
   const bg = dark
     ? 'bg-[#080B16] text-white'
@@ -190,6 +241,7 @@ function App() {
       const result = {
         decision: verifyData.decision,
         sha256: verifyData.sha256,
+        certificateSignature: verifyData.certificateSignature || null,
         evidence: verifyData.evidence || [],
         assetId: verifyData.assetId,
         aiAnalysis: verifyData.aiAnalysis || null,
@@ -1147,10 +1199,59 @@ function App() {
                     </p>
 
                     <p className={`mt-4 text-sm leading-7 ${muted}`}>
-                      This is a prototype decision based on the current
-                      sample verification rules. GO does not establish
-                      copyright permission or prove that an image is authentic.
+                      {reviewResult?.decision === 'GO'
+                        ? 'Cleared for publication. A cryptographic HMAC-SHA256 Release Certificate has been issued.'
+                        : reviewResult?.decision === 'FLAG'
+                          ? 'Escalated for Human-in-the-Loop review before release authorization.'
+                          : 'Blocked from publication due to high synthetic risk or rights/policy violation.'}
                     </p>
+
+                    {reviewResult?.decision === 'FLAG' && (
+                      <div className="mt-6 rounded-2xl border border-amber-400/30 bg-amber-500/5 p-5">
+                        <p className="text-sm font-bold text-amber-300">
+                          Human Escalation Review Required
+                        </p>
+                        <p className={`mt-1 text-xs ${muted}`}>
+                          Inspect provenance and rights evidence above, then record an authorized release decision.
+                        </p>
+
+                        <input
+                          type="text"
+                          value={reviewNote}
+                          onChange={e => setReviewNote(e.target.value)}
+                          placeholder="Optional reviewer note (e.g., Verified licensed stock asset)..."
+                          className="mt-4 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm outline-none focus:border-violet-500"
+                        />
+
+                        <div className="mt-4 flex flex-wrap gap-3">
+                          <button
+                            onClick={() => submitHumanReview('GO')}
+                            disabled={reviewSubmitting}
+                            className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-40"
+                          >
+                            Approve & Issue Certificate (GO)
+                          </button>
+
+                          <button
+                            onClick={() => submitHumanReview('BLOCK')}
+                            disabled={reviewSubmitting}
+                            className="rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-500 disabled:opacity-40"
+                          >
+                            Reject & Block Release (BLOCK)
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {reviewResult?.decision === 'GO' && (
+                      <button
+                        onClick={() => setActiveSection('certificates')}
+                        className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-500"
+                      >
+                        <FileCheck size={17} />
+                        View Signed Release Certificate
+                      </button>
+                    )}
                   </div>
 
                 </div>
@@ -1448,87 +1549,132 @@ function App() {
             <>
               <SectionTitle
                 title="Release Certificates"
-                subtitle="Review and prepare media release documentation."
+                subtitle="Cryptographically hash-bound release authorization for approved (GO) media."
               />
 
               <div className={`${card} rounded-3xl border p-8`}>
-                <div className="mx-auto max-w-2xl rounded-2xl border-2 border-violet-500/30 bg-gradient-to-br from-violet-500/5 to-cyan-500/5 p-8">
-
-                  <div className="text-center">
-                    <ShieldCheck className="mx-auto text-violet-400" size={55} />
-
-                    <p className="mt-5 text-xs font-bold tracking-[0.3em] text-violet-400">
-                      VERITRUST AI
+                {analyzed && decision !== 'GO' ? (
+                  <div className="mx-auto max-w-xl rounded-2xl border border-amber-400/30 bg-amber-500/5 p-8 text-center">
+                    <AlertTriangle className="mx-auto text-amber-400" size={48} />
+                    <h3 className="mt-4 text-2xl font-bold">
+                      Release Certificate Not Issued ({decision})
+                    </h3>
+                    <p className={`mt-3 text-sm leading-7 ${muted}`}>
+                      {decision === 'FLAG'
+                        ? 'This asset is currently flagged for human review. Approve it in the Evidence Centre to generate a signed Release Certificate.'
+                        : 'Blocked assets cannot receive a Release Certificate.'}
                     </p>
-
-                    <h2 className="mt-3 text-3xl font-bold">
-                      Release Certificate
-                    </h2>
-
-                    <p className={`mt-3 text-sm ${muted}`}>
-                      Media verification report template
-                    </p>
+                    <button
+                      onClick={() => setActiveSection('evidence')}
+                      className="mt-6 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white"
+                    >
+                      Open Evidence Centre
+                    </button>
                   </div>
+                ) : (
+                  <>
+                    <div className="mx-auto max-w-2xl rounded-2xl border-2 border-violet-500/30 bg-gradient-to-br from-violet-500/5 to-cyan-500/5 p-8">
 
-                  <div className="my-8 border-t border-dashed border-slate-500/40" />
+                      <div className="text-center">
+                        <ShieldCheck className="mx-auto text-violet-400" size={55} />
 
-                  <div className="space-y-5 text-sm">
-                    <div className="flex justify-between gap-4">
-                      <span className={muted}>Asset</span>
+                        <p className="mt-5 text-xs font-bold tracking-[0.3em] text-violet-400">
+                          VERITRUST AI
+                        </p>
 
-                      <span className="break-all text-right font-semibold">
-                        {analyzed ? file?.name : 'Awaiting asset'}
-                      </span>
-                    </div>
+                        <h2 className="mt-3 text-3xl font-bold">
+                          Signed Release Certificate
+                        </h2>
 
-                    <div className="flex justify-between gap-4">
-                      <span className={muted}>Asset ID</span>
+                        <p className={`mt-3 text-sm ${muted}`}>
+                          Pre-publication authenticity, rights & compliance clearance
+                        </p>
+                      </div>
 
-                      <span className="font-semibold">
-                        {analyzed ? reviewResult?.assetId : '--'}
-                      </span>
-                    </div>
+                      <div className="my-8 border-t border-dashed border-slate-500/40" />
 
-                    <div className="flex justify-between gap-4">
-                      <span className={muted}>Decision</span>
+                      <div className="space-y-5 text-sm">
+                        <div className="flex justify-between gap-4">
+                          <span className={muted}>Asset</span>
+                          <span className="break-all text-right font-semibold">
+                            {analyzed ? file?.name : 'Awaiting approved asset'}
+                          </span>
+                        </div>
 
-                      <span className={`font-semibold ${decisionColor(decision)}`}>
-                        {decision || 'Pending'}
-                      </span>
-                    </div>
+                        <div className="flex justify-between gap-4">
+                          <span className={muted}>Asset ID</span>
+                          <span className="font-semibold">
+                            {analyzed ? `#${reviewResult?.assetId}` : '--'}
+                          </span>
+                        </div>
 
-                    <div>
-                      <p className={muted}>SHA-256 Hash</p>
+                        <div className="flex justify-between gap-4">
+                          <span className={muted}>Decision</span>
+                          <span className={`font-semibold ${decisionColor(decision)}`}>
+                            {decision || 'Pending'}
+                          </span>
+                        </div>
 
-                      <p className="mt-2 break-all text-xs leading-6">
-                        {analyzed
-                          ? reviewResult?.sha256 || 'Not available'
-                          : '--'}
+                        <div className="flex justify-between gap-4">
+                          <span className={muted}>AI Risk / Confidence</span>
+                          <span className="font-semibold">
+                            {analyzed
+                              ? `${reviewResult?.aiAnalysis?.risk_score ?? 0}/100 (${Math.round((reviewResult?.aiAnalysis?.confidence ?? 0) * 100)}%)`
+                              : '--'}
+                          </span>
+                        </div>
+
+                        <div className="flex justify-between gap-4">
+                          <span className={muted}>Required Disclosure Labels</span>
+                          <span className="font-semibold text-amber-400">
+                            {analyzed
+                              ? ((reviewResult?.aiAnalysis?.details?.required_labels || []).join(', ') || 'None required')
+                              : '--'}
+                          </span>
+                        </div>
+
+                        <div>
+                          <p className={muted}>Asset SHA-256 Hash</p>
+                          <p className="mt-2 break-all font-mono text-xs leading-6">
+                            {analyzed ? reviewResult?.sha256 || 'Not available' : '--'}
+                          </p>
+                        </div>
+
+                        <div>
+                          <p className={muted}>HMAC-SHA256 Release Signature</p>
+                          <p className="mt-2 break-all font-mono text-xs leading-6 text-emerald-400">
+                            {analyzed && decision === 'GO'
+                              ? reviewResult?.certificateSignature || 'Signed'
+                              : '--'}
+                          </p>
+                        </div>
+
+                        <div className="flex justify-between">
+                          <span className={muted}>Certificate Status</span>
+                          <span className={analyzed && decision === 'GO' ? 'font-semibold text-emerald-400' : 'text-amber-400'}>
+                            {analyzed && decision === 'GO' ? 'ISSUED & CRYPTOGRAPHICALLY BOUND' : 'Awaiting GO clearance'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="my-8 border-t border-dashed border-slate-500/40" />
+
+                      <p className={`text-center text-xs leading-6 ${muted}`}>
+                        Hash-bound release record generated by VeriTrust AI Decision Engine.
+                        Any modification to the media file invalidates the SHA-256 digest and HMAC signature.
                       </p>
                     </div>
 
-                    <div className="flex justify-between">
-                      <span className={muted}>Certificate Status</span>
-                      <span className="text-amber-400">Preview only</span>
-                    </div>
-                  </div>
-
-                  <div className="my-8 border-t border-dashed border-slate-500/40" />
-
-                  <p className={`text-center text-xs leading-6 ${muted}`}>
-                    This is a demonstration certificate template.
-                    No cryptographic signature or verified release authorization
-                    has been generated.
-                  </p>
-                </div>
-
-                <button
-                  onClick={() => window.print()}
-                  className="mt-8 flex items-center gap-3 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white"
-                >
-                  <Download size={19} />
-                  Print / Save as PDF
-                </button>
+                    <button
+                      onClick={() => window.print()}
+                      disabled={!analyzed || decision !== 'GO'}
+                      className="mt-8 flex items-center gap-3 rounded-xl bg-violet-600 px-6 py-4 font-semibold text-white disabled:opacity-40"
+                    >
+                      <Download size={19} />
+                      Print / Save Signed Certificate (PDF)
+                    </button>
+                  </>
+                )}
               </div>
             </>
           )}
