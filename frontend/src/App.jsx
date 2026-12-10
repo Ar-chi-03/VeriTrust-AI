@@ -1,15 +1,15 @@
+
 import { useState } from 'react'
 
 import {
   ShieldCheck, LayoutDashboard, Upload, History,
   Settings, FileCheck, AlertTriangle, Ban,
   CheckCircle, Search, Bell, Sun, Moon,
-  Menu, X, Image, Video, Music, Shield,
-  Fingerprint, Copyright, Globe, Lock,
-  ArrowUpRight, Activity, Eye, FileText,
-  Download, ChevronRight, Sparkles, LogOut,
-  Database, ScanSearch, CircleUserRound,
-  CloudUpload, SlidersHorizontal
+  Menu, X, Image, Shield, Fingerprint,
+  Copyright, Globe, Lock, ArrowUpRight,
+  Activity, Eye, FileText, Download,
+  ChevronRight, Sparkles, LogOut, Database,
+  CircleUserRound, CloudUpload, ScanSearch
 } from 'lucide-react'
 
 import {
@@ -22,7 +22,6 @@ import {
 
 
 function App() {
-
   const [loggedIn, setLoggedIn] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -43,7 +42,10 @@ function App() {
 
   const [search, setSearch] = useState('')
 
-  const bg = dark ? 'bg-[#080B16] text-white' : 'bg-[#F3F5FB] text-slate-900'
+  const bg = dark
+    ? 'bg-[#080B16] text-white'
+    : 'bg-[#F3F5FB] text-slate-900'
+
   const card = dark
     ? 'bg-[#111827] border-white/10'
     : 'bg-white border-slate-200'
@@ -81,17 +83,31 @@ function App() {
   }
 
 
+  // Accept only the image formats supported by the backend.
   const handleFile = (e) => {
     const selected = e.target.files?.[0]
     if (!selected) return
 
-    const valid = ['image/', 'video/', 'audio/'].some(type =>
-      selected.type.startsWith(type)
-    )
+    const validTypes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp'
+    ]
 
-    if (!valid) {
-      setFileError('Please select a valid image, video or audio file.')
+    if (!validTypes.includes(selected.type)) {
+      setFileError('Please select a JPEG, PNG, or WEBP image.')
+      e.target.value = ''
       return
+    }
+
+    if (selected.size > 5 * 1024 * 1024) {
+      setFileError('Image must be 5 MB or smaller.')
+      e.target.value = ''
+      return
+    }
+
+    if (preview) {
+      URL.revokeObjectURL(preview)
     }
 
     setFileError('')
@@ -100,48 +116,114 @@ function App() {
     setReviewResult(null)
     setDecision('')
 
-    if (preview) URL.revokeObjectURL(preview)
-
-    if (selected.type.startsWith('image/')) {
-      setPreview(URL.createObjectURL(selected))
-    } else {
-      setPreview('')
-    }
+    const imagePreview = URL.createObjectURL(selected)
+    setPreview(imagePreview)
   }
 
 
-  const analyzeFile = () => {
+  // Upload the image and request verification from the backend.
+  const analyzeFile = async () => {
     if (!file) return
 
     setLoading(true)
     setAnalyzed(false)
     setReviewResult(null)
+    setDecision('')
+    setFileError('')
 
-    setTimeout(() => {
+    try {
+      // Step 1: Prepare the image for upload.
+      const formData = new FormData()
+      formData.append('image', file)
+
+      // Step 2: Upload the image.
+      const uploadResponse = await fetch(
+        'http://localhost:5000/api/assets/upload',
+        {
+          method: 'POST',
+          body: formData
+        }
+      )
+
+      const uploadData = await uploadResponse.json()
+
+      if (!uploadResponse.ok || !uploadData.success) {
+        throw new Error(
+          uploadData.message || 'Image upload failed.'
+        )
+      }
+
+      if (!uploadData.asset?.id) {
+        throw new Error('The backend did not return an asset ID.')
+      }
+
+      const assetId = uploadData.asset.id
+
+      // Step 3: Verify the uploaded asset.
+      const verifyResponse = await fetch(
+        `http://localhost:5000/api/assets/${assetId}/verify`,
+        {
+          method: 'POST'
+        }
+      )
+
+      const verifyData = await verifyResponse.json()
+
+      if (!verifyResponse.ok || !verifyData.success) {
+        throw new Error(
+          verifyData.message || 'Verification failed.'
+        )
+      }
+
+      // Step 4: Store the actual backend result.
       const result = {
-        score: 87,
-        provenance: 'Review Required',
-        rights: 'Potential Risk',
-        deployment: 'Ready for Review'
+        decision: verifyData.decision,
+        sha256: verifyData.sha256,
+        evidence: verifyData.evidence || [],
+        assetId: verifyData.assetId
       }
 
       setReviewResult(result)
+      setDecision(verifyData.decision)
 
+      // Step 5: Add the result to the session history.
       setHistory(prev => [
         {
-          id: Date.now(),
+          id: assetId,
           name: file.name,
           date: new Date().toLocaleString(),
-          score: result.score,
-          status: 'FLAG'
+          status: verifyData.decision
         },
         ...prev
       ])
 
-      setLoading(false)
       setAnalyzed(true)
       setActiveSection('evidence')
-    }, 1800)
+
+    } catch (error) {
+      console.error('Analysis error:', error)
+
+      setFileError(
+        error.message || 'Something went wrong during verification.'
+      )
+
+    } finally {
+      setLoading(false)
+    }
+  }
+
+
+  const removeFile = () => {
+    if (preview) {
+      URL.revokeObjectURL(preview)
+    }
+
+    setFile(null)
+    setPreview('')
+    setFileError('')
+    setAnalyzed(false)
+    setReviewResult(null)
+    setDecision('')
   }
 
 
@@ -197,14 +279,23 @@ function App() {
       <p className="mb-2 text-xs font-semibold uppercase tracking-[0.25em] text-violet-400">
         VeriTrust Intelligence
       </p>
+
       <h2 className="text-3xl font-bold tracking-tight md:text-4xl">
         {title}
       </h2>
+
       <p className={`mt-2 text-sm ${muted}`}>
         {subtitle}
       </p>
     </div>
   )
+
+
+  const decisionColor = (value) => {
+    if (value === 'GO') return 'text-emerald-400'
+    if (value === 'BLOCK') return 'text-rose-400'
+    return 'text-amber-400'
+  }
 
 
   // LOGIN PAGE
@@ -224,6 +315,7 @@ function App() {
             <div className="rounded-xl bg-violet-600 p-3">
               <ShieldCheck size={28} />
             </div>
+
             <span className="text-2xl font-bold tracking-tight">
               VeriTrust <span className="text-violet-400">AI</span>
             </span>
@@ -247,7 +339,6 @@ function App() {
             </p>
 
             <div className="mt-12 grid grid-cols-3 gap-4">
-
               {[
                 { icon: Fingerprint, label: 'Provenance' },
                 { icon: Copyright, label: 'Rights' },
@@ -258,7 +349,6 @@ function App() {
                   <p className="text-sm font-semibold">{item.label}</p>
                 </div>
               ))}
-
             </div>
           </div>
 
@@ -269,7 +359,6 @@ function App() {
 
 
         <div className="flex flex-1 items-center justify-center p-6">
-
           <div className="w-full max-w-md">
 
             <div className="mb-10 lg:hidden">
@@ -281,9 +370,11 @@ function App() {
               <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-violet-400">
                 Welcome back
               </p>
+
               <h2 className="text-4xl font-bold">
                 Sign in to your workspace
               </h2>
+
               <p className="mt-3 text-sm text-slate-400">
                 Access your media verification intelligence.
               </p>
@@ -367,7 +458,6 @@ function App() {
   // MAIN DASHBOARD
 
   return (
-
     <div className={`min-h-screen transition-colors duration-300 ${bg}`}>
 
       {/* SIDEBAR */}
@@ -387,13 +477,11 @@ function App() {
           </div>
         </div>
 
-
         <p className={`mb-4 text-xs font-semibold uppercase tracking-[0.2em] ${muted}`}>
           Workspace
         </p>
 
         <nav className="flex-1 space-y-1 overflow-y-auto">
-
           {navItems.map(item => {
             const Icon = item.icon
 
@@ -407,20 +495,19 @@ function App() {
                 className={`flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-medium transition ${
                   activeSection === item.id
                     ? 'bg-gradient-to-r from-violet-600 to-blue-600 text-white shadow-lg shadow-violet-900/20'
-                    : `${button}`
+                    : button
                 }`}
               >
                 <Icon size={19} />
                 {item.label}
+
                 {activeSection === item.id && (
                   <ChevronRight size={16} className="ml-auto" />
                 )}
               </button>
             )
           })}
-
         </nav>
-
 
         <div className={`mt-6 rounded-2xl border p-4 ${card}`}>
           <div className="flex items-center gap-2 text-sm font-semibold">
@@ -437,7 +524,6 @@ function App() {
             Demo environment active
           </div>
         </div>
-
       </aside>
 
 
@@ -458,13 +544,15 @@ function App() {
             </button>
 
             <div>
-              <p className={`text-xs ${muted}`}>Workspace / {activeSection}</p>
+              <p className={`text-xs ${muted}`}>
+                Workspace / {activeSection}
+              </p>
+
               <h2 className="font-semibold capitalize">
                 {activeSection === 'dashboard' ? 'Overview' : activeSection}
               </h2>
             </div>
           </div>
-
 
           <div className="flex items-center gap-3">
 
@@ -502,28 +590,22 @@ function App() {
             >
               <LogOut size={19} />
             </button>
-
           </div>
-
         </header>
 
 
         <div className="p-5 md:p-9">
 
-
           {/* OVERVIEW */}
 
           {activeSection === 'dashboard' && (
-
             <>
-
               <div className="relative mb-9 overflow-hidden rounded-3xl border border-violet-400/20 bg-gradient-to-br from-[#241052] via-[#17204B] to-[#082D46] p-8 md:p-12">
 
                 <div className="absolute -right-20 -top-32 h-96 w-96 rounded-full bg-violet-500/20 blur-[100px]" />
                 <div className="absolute bottom-0 right-1/4 h-40 w-40 rounded-full bg-cyan-400/20 blur-[80px]" />
 
                 <div className="relative z-10 max-w-2xl">
-
                   <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs text-cyan-200">
                     <Sparkles size={15} />
                     INTELLIGENCE DASHBOARD
@@ -550,27 +632,22 @@ function App() {
                     Review New Media
                     <ArrowUpRight size={18} />
                   </button>
-
                 </div>
 
                 <div className="absolute right-12 top-1/2 hidden -translate-y-1/2 lg:block">
                   <div className="relative flex h-64 w-64 items-center justify-center rounded-full border border-cyan-300/20">
-
                     <div className="absolute inset-5 animate-pulse rounded-full border border-violet-400/40" />
                     <div className="absolute inset-12 rounded-full border border-cyan-400/30" />
 
                     <div className="flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-cyan-500 shadow-[0_0_80px_rgba(139,92,246,0.6)]">
                       <ShieldCheck size={55} />
                     </div>
-
                   </div>
                 </div>
-
               </div>
 
 
               <div className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-
                 <StatCard
                   title="Total Reviews"
                   value="1,284"
@@ -602,11 +679,10 @@ function App() {
                   icon={Ban}
                   color="text-rose-400 bg-rose-500"
                 />
-
               </div>
 
 
-              {/* CHARTS */}
+              {/* SAMPLE CHARTS */}
 
               <div className="mb-8 grid gap-6 xl:grid-cols-3">
 
@@ -630,15 +706,18 @@ function App() {
                             <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0} />
                           </linearGradient>
                         </defs>
+
                         <CartesianGrid strokeDasharray="3 3" stroke={dark ? '#263044' : '#E2E8F0'} />
                         <XAxis dataKey="name" stroke={dark ? '#94A3B8' : '#64748B'} />
                         <YAxis stroke={dark ? '#94A3B8' : '#64748B'} />
+
                         <Tooltip contentStyle={{
                           backgroundColor: dark ? '#111827' : '#FFFFFF',
                           border: '1px solid #8B5CF6',
                           borderRadius: '12px',
                           color: dark ? '#FFFFFF' : '#111827'
                         }} />
+
                         <Area
                           type="monotone"
                           dataKey="reviews"
@@ -654,7 +733,9 @@ function App() {
 
                 <div className={`${card} rounded-2xl border p-6`}>
                   <h3 className="font-bold">Decision Distribution</h3>
-                  <p className={`mt-1 text-xs ${muted}`}>Illustrative data</p>
+                  <p className={`mt-1 text-xs ${muted}`}>
+                    Illustrative data
+                  </p>
 
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
@@ -677,7 +758,6 @@ function App() {
                     </ResponsiveContainer>
                   </div>
                 </div>
-
               </div>
 
 
@@ -689,7 +769,6 @@ function App() {
                 </h3>
 
                 <div className="grid gap-5 lg:grid-cols-3">
-
                   {[
                     {
                       icon: Fingerprint,
@@ -724,12 +803,11 @@ function App() {
                       </p>
                     </div>
                   ))}
-
                 </div>
               </div>
 
 
-              {/* RADAR */}
+              {/* ILLUSTRATIVE RADAR CHART */}
 
               <div className={`${card} rounded-2xl border p-6`}>
                 <h3 className="font-bold">Intelligence Performance Overview</h3>
@@ -753,7 +831,6 @@ function App() {
                   </ResponsiveContainer>
                 </div>
               </div>
-
             </>
           )}
 
@@ -761,20 +838,19 @@ function App() {
           {/* UPLOAD */}
 
           {activeSection === 'upload' && (
-
             <>
               <SectionTitle
                 title="Media Review Studio"
-                subtitle="Upload imagery, video or audio for a structured review workflow."
+                subtitle="Upload an image to run the backend verification workflow."
               />
 
               <div className={`${card} rounded-3xl border p-7 md:p-10`}>
 
                 <div className="mb-7 flex items-center justify-between">
                   <div>
-                    <h3 className="text-xl font-bold">Upload your media</h3>
+                    <h3 className="text-xl font-bold">Upload your image</h3>
                     <p className={`mt-2 text-sm ${muted}`}>
-                      Supported formats: Images, Videos and Audio.
+                      Supported formats: JPEG, PNG and WEBP. Maximum size: 5 MB.
                     </p>
                   </div>
                   <CloudUpload size={32} className="text-violet-400" />
@@ -787,7 +863,7 @@ function App() {
                   </div>
 
                   <h4 className="text-xl font-bold">
-                    Drop your media here
+                    Select an image to review
                   </h4>
 
                   <p className={`mt-3 text-sm ${muted}`}>
@@ -800,29 +876,27 @@ function App() {
 
                   <input
                     type="file"
-                    accept="image/*,video/*,audio/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={handleFile}
                     className="hidden"
                   />
-
                 </label>
 
 
                 {fileError && (
-                  <p className="mt-4 text-sm text-rose-400">{fileError}</p>
+                  <p className="mt-4 text-sm text-rose-400">
+                    {fileError}
+                  </p>
                 )}
 
 
                 {file && (
-
                   <div className={`mt-7 rounded-2xl border p-5 ${card}`}>
-
                     <div className="flex flex-wrap items-center justify-between gap-4">
 
                       <div className="flex items-center gap-4">
                         <div className="rounded-xl bg-violet-500/10 p-4 text-violet-400">
-                          {file.type.startsWith('image/') ? <Image /> :
-                            file.type.startsWith('video/') ? <Video /> : <Music />}
+                          <Image />
                         </div>
 
                         <div>
@@ -834,52 +908,28 @@ function App() {
                       </div>
 
                       <button
-                        onClick={() => {
-                          if (preview) URL.revokeObjectURL(preview)
-                          setFile(null)
-                          setPreview('')
-                          setAnalyzed(false)
-                          setReviewResult(null)
-                        }}
-                        className="text-sm text-rose-400"
+                        onClick={removeFile}
+                        disabled={loading}
+                        className="text-sm text-rose-400 disabled:opacity-40"
                       >
                         Remove
                       </button>
-
                     </div>
 
                     {preview && (
                       <img
                         src={preview}
-                        alt="Uploaded preview"
+                        alt="Selected image preview"
                         className="mt-6 max-h-80 w-full rounded-xl object-contain"
                       />
                     )}
-
-                    {!preview && file.type.startsWith('video/') && (
-                      <video
-                        src={URL.createObjectURL(file)}
-                        controls
-                        className="mt-6 max-h-80 w-full rounded-xl"
-                      />
-                    )}
-
-                    {!preview && file.type.startsWith('audio/') && (
-                      <audio
-                        src={URL.createObjectURL(file)}
-                        controls
-                        className="mt-6 w-full"
-                      />
-                    )}
-
                   </div>
                 )}
 
 
                 <div className="mt-7 flex flex-wrap items-center justify-between gap-4">
-
                   <p className={`text-xs ${muted}`}>
-                    Demo analysis workflow. Actual verification requires backend integration.
+                    The backend checks the uploaded file and returns a GO, FLAG or BLOCK decision.
                   </p>
 
                   <button
@@ -887,9 +937,8 @@ function App() {
                     disabled={!file || loading}
                     className="rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 px-7 py-4 font-bold text-white shadow-lg shadow-violet-500/20 disabled:opacity-40"
                   >
-                    {loading ? 'Scanning Media...' : 'Start Review →'}
+                    {loading ? 'Verifying Image...' : 'Start Review →'}
                   </button>
-
                 </div>
 
 
@@ -897,16 +946,17 @@ function App() {
                   <div className="mt-8 rounded-2xl border border-violet-500/30 bg-violet-500/5 p-6">
                     <div className="mb-4 flex items-center gap-3">
                       <ScanSearch className="animate-pulse text-violet-400" />
-                      <p className="font-semibold">Preparing demo analysis...</p>
+                      <p className="font-semibold">
+                        Uploading and verifying image...
+                      </p>
                     </div>
+
                     <div className="h-2 overflow-hidden rounded-full bg-slate-700">
                       <div className="h-full w-2/3 animate-pulse rounded-full bg-gradient-to-r from-violet-500 to-cyan-400" />
                     </div>
                   </div>
                 )}
-
               </div>
-
             </>
           )}
 
@@ -914,189 +964,228 @@ function App() {
           {/* EVIDENCE CENTRE */}
 
           {activeSection === 'evidence' && (
-
             <>
               <SectionTitle
                 title="Evidence Centre"
-                subtitle="Review the evidence and assessment generated by the demo workflow."
+                subtitle="Review the verification result and evidence returned by the backend."
               />
 
               {!analyzed ? (
-
                 <div className={`${card} rounded-2xl border p-12 text-center`}>
                   <ScanSearch className="mx-auto text-violet-400" size={45} />
-                  <h3 className="mt-5 text-xl font-bold">No analysis available</h3>
+
+                  <h3 className="mt-5 text-xl font-bold">
+                    No analysis available
+                  </h3>
+
                   <p className={`mt-2 text-sm ${muted}`}>
-                    Upload a media file and start a review to see its results.
+                    Upload an image and start a review to see its results.
                   </p>
+
                   <button
                     onClick={() => setActiveSection('upload')}
                     className="mt-6 rounded-xl bg-violet-600 px-6 py-3 font-semibold text-white"
                   >
-                    Upload Media
+                    Upload Image
                   </button>
                 </div>
-
               ) : (
-
                 <div className="space-y-6">
+
+                  {/* ASSET SUMMARY */}
 
                   <div className={`${card} rounded-2xl border p-7`}>
                     <div className="flex flex-wrap items-center justify-between gap-4">
                       <div>
-                        <p className={`text-sm ${muted}`}>Reviewed Asset</p>
-                        <h3 className="mt-2 break-all text-xl font-bold">{file?.name}</h3>
+                        <p className={`text-sm ${muted}`}>
+                          Reviewed Asset
+                        </p>
+
+                        <h3 className="mt-2 break-all text-xl font-bold">
+                          {file?.name}
+                        </h3>
                       </div>
-                      <span className="rounded-full bg-amber-500/10 px-4 py-2 text-sm font-semibold text-amber-400">
-                        Demo Assessment
+
+                      <span className={`rounded-full px-4 py-2 text-sm font-semibold ${
+                        reviewResult?.decision === 'GO'
+                          ? 'bg-emerald-500/10 text-emerald-400'
+                          : reviewResult?.decision === 'BLOCK'
+                            ? 'bg-rose-500/10 text-rose-400'
+                            : 'bg-amber-500/10 text-amber-400'
+                      }`}>
+                        {reviewResult?.decision}
                       </span>
                     </div>
 
-                    <div className="mt-8 flex flex-wrap items-center gap-10">
+                    <div className="mt-8 space-y-5">
                       <div>
-                        <p className={`text-sm ${muted}`}>Demo confidence score</p>
-                        <h2 className="mt-2 text-6xl font-bold text-violet-400">
-                          {reviewResult?.score}%
+                        <p className={`text-sm ${muted}`}>
+                          Backend verification decision
+                        </p>
+
+                        <h2 className={`mt-2 text-4xl font-bold ${decisionColor(reviewResult?.decision)}`}>
+                          {reviewResult?.decision}
                         </h2>
                       </div>
 
-                      <div className="flex-1">
-                        <p className="text-sm font-semibold">Assessment notice</p>
-                        <p className={`mt-2 text-sm leading-7 ${muted}`}>
-                          This score is illustrative sample data. It does not represent
-                          a measured AI detection or verification result.
+                      <div>
+                        <p className="text-sm font-semibold">
+                          SHA-256 File Hash
+                        </p>
+
+                        <p className={`mt-2 break-all text-xs leading-6 ${muted}`}>
+                          {reviewResult?.sha256 || 'Not available'}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="text-sm font-semibold">
+                          Asset ID
+                        </p>
+
+                        <p className={`mt-2 text-sm ${muted}`}>
+                          {reviewResult?.assetId ?? 'Not available'}
                         </p>
                       </div>
                     </div>
                   </div>
 
 
-                  <div className="grid gap-5 lg:grid-cols-3">
+                  {/* VERIFICATION EVIDENCE */}
 
-                    {[
-                      { title: 'Provenance', value: reviewResult?.provenance, icon: Fingerprint },
-                      { title: 'Rights Exposure', value: reviewResult?.rights, icon: Copyright },
-                      { title: 'Deployment', value: reviewResult?.deployment, icon: Globe }
-                    ].map((item, index) => (
-                      <div key={index} className={`${card} rounded-2xl border p-6`}>
-                        <item.icon className="text-violet-400" size={28} />
-                        <h3 className="mt-5 font-bold">{item.title}</h3>
-                        <p className="mt-3 text-sm text-amber-400">{item.value}</p>
-                      </div>
-                    ))}
+                  <div className={`${card} rounded-2xl border p-7`}>
+                    <h3 className="text-xl font-bold">
+                      Verification Evidence
+                    </h3>
 
+                    <p className={`mt-2 text-sm ${muted}`}>
+                      Evidence messages returned by the backend verification workflow.
+                    </p>
+
+                    {reviewResult?.evidence?.length > 0 ? (
+                      <ul className="mt-5 space-y-4">
+                        {reviewResult.evidence.map((item, index) => (
+                          <li
+                            key={index}
+                            className="flex items-start gap-3"
+                          >
+                            <CheckCircle
+                              size={18}
+                              className="mt-0.5 shrink-0 text-violet-400"
+                            />
+
+                            <span className={`text-sm leading-6 ${muted}`}>
+                              {item}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className={`mt-5 text-sm ${muted}`}>
+                        No evidence messages were returned by the backend.
+                      </p>
+                    )}
                   </div>
 
 
+                  {/* PUBLISHING DECISION */}
+
                   <div className={`${card} rounded-2xl border p-7`}>
-                    <h3 className="text-xl font-bold">Publishing Decision</h3>
+                    <h3 className="text-xl font-bold">
+                      Publishing Decision
+                    </h3>
+
                     <p className={`mt-2 text-sm ${muted}`}>
-                      Select a manual demo decision.
+                      Decision returned by the backend verification workflow.
                     </p>
 
-                    <div className="mt-6 grid gap-4 sm:grid-cols-3">
+                    <p className={`mt-5 text-3xl font-bold ${decisionColor(reviewResult?.decision)}`}>
+                      {reviewResult?.decision}
+                    </p>
 
-                      {[
-                        { id: 'GO', color: 'emerald', icon: CheckCircle },
-                        { id: 'FLAG', color: 'amber', icon: AlertTriangle },
-                        { id: 'BLOCK', color: 'rose', icon: Ban }
-                      ].map(item => {
-                        const Icon = item.icon
-
-                        return (
-                          <button
-                            key={item.id}
-                            onClick={() => setDecision(item.id)}
-                            className={`rounded-xl border p-5 font-bold transition ${
-                              decision === item.id
-                                ? `border-${item.color}-400 bg-${item.color}-500/20`
-                                : 'border-white/10 hover:border-violet-500'
-                            }`}
-                          >
-                            <Icon className="mx-auto mb-3" />
-                            {item.id}
-                          </button>
-                        )
-                      })}
-
-                    </div>
-
-                    {decision && (
-                      <p className={`mt-5 text-sm ${muted}`}>
-                        Manual demo decision selected: {decision}
-                      </p>
-                    )}
-
+                    <p className={`mt-4 text-sm leading-7 ${muted}`}>
+                      This is a prototype decision based on the current
+                      sample verification rules. GO does not establish
+                      copyright permission or prove that an image is authentic.
+                    </p>
                   </div>
 
                 </div>
-
               )}
-
             </>
-
           )}
 
 
           {/* HISTORY */}
 
           {activeSection === 'history' && (
-
             <>
               <SectionTitle
                 title="Analysis History"
-                subtitle="Your recent media review activity."
+                subtitle="Your recent media review activity during this session."
               />
 
               <div className={`${card} overflow-hidden rounded-2xl border`}>
-
                 {history.length === 0 ? (
                   <div className="p-12 text-center">
                     <History className="mx-auto text-violet-400" size={40} />
-                    <h3 className="mt-5 font-bold">No reviews yet</h3>
+
+                    <h3 className="mt-5 font-bold">
+                      No reviews yet
+                    </h3>
+
                     <p className={`mt-2 text-sm ${muted}`}>
                       Your reviewed media will appear here.
                     </p>
                   </div>
                 ) : (
-
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead className={dark ? 'bg-white/5' : 'bg-slate-50'}>
                         <tr>
                           <th className="p-5">Asset</th>
                           <th className="p-5">Date</th>
-                          <th className="p-5">Score</th>
-                          <th className="p-5">Status</th>
+                          <th className="p-5">Asset ID</th>
+                          <th className="p-5">Decision</th>
                         </tr>
                       </thead>
+
                       <tbody>
-                        {history.filter(item =>
-                          item.name.toLowerCase().includes(search.toLowerCase())
-                        ).map(item => (
-                          <tr key={item.id} className="border-t border-white/10">
-                            <td className="p-5 font-semibold">{item.name}</td>
-                            <td className={`p-5 ${muted}`}>{item.date}</td>
-                            <td className="p-5 text-violet-400">{item.score}%</td>
-                            <td className="p-5 text-amber-400">{item.status}</td>
-                          </tr>
-                        ))}
+                        {history
+                          .filter(item =>
+                            item.name.toLowerCase().includes(search.toLowerCase())
+                          )
+                          .map(item => (
+                            <tr key={item.id} className="border-t border-white/10">
+                              <td className="p-5 font-semibold">
+                                {item.name}
+                              </td>
+
+                              <td className={`p-5 ${muted}`}>
+                                {item.date}
+                              </td>
+
+                              <td className={`p-5 ${muted}`}>
+                                {item.id}
+                              </td>
+
+                              <td className={`p-5 font-semibold ${decisionColor(item.status)}`}>
+                                {item.status}
+                              </td>
+                            </tr>
+                          ))}
                       </tbody>
                     </table>
                   </div>
-
                 )}
-
               </div>
             </>
-
           )}
 
 
           {/* PROVENANCE */}
 
           {activeSection === 'provenance' && (
-
             <>
               <SectionTitle
                 title="Provenance Intelligence"
@@ -1104,7 +1193,6 @@ function App() {
               />
 
               <div className="grid gap-5 md:grid-cols-2">
-
                 {[
                   ['C2PA Credentials', 'Inspect content credentials and provenance claims.', Fingerprint],
                   ['Metadata Inspection', 'Review available EXIF and embedded metadata.', FileText],
@@ -1113,24 +1201,28 @@ function App() {
                 ].map(([title, desc, Icon]) => (
                   <div key={title} className={`${card} rounded-2xl border p-7`}>
                     <Icon size={30} className="text-violet-400" />
-                    <h3 className="mt-5 text-lg font-bold">{title}</h3>
-                    <p className={`mt-3 text-sm leading-7 ${muted}`}>{desc}</p>
+
+                    <h3 className="mt-5 text-lg font-bold">
+                      {title}
+                    </h3>
+
+                    <p className={`mt-3 text-sm leading-7 ${muted}`}>
+                      {desc}
+                    </p>
+
                     <span className="mt-5 inline-block rounded-full bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
                       Backend integration pending
                     </span>
                   </div>
                 ))}
-
               </div>
             </>
-
           )}
 
 
           {/* RIGHTS INTELLIGENCE */}
 
           {activeSection === 'rights' && (
-
             <>
               <SectionTitle
                 title="Rights Intelligence"
@@ -1138,34 +1230,36 @@ function App() {
               />
 
               <div className="grid gap-5 md:grid-cols-2">
-
                 {[
                   ['Copyright Matching', 'Compare media against registered protected works.', Copyright],
                   ['Trademark Detection', 'Identify potential brand and logo references.', ShieldCheck],
                   ['Face Consent', 'Check against authorized face-consent records.', CircleUserRound],
-                  ['Voice Consent', 'Check against authorized voice-consent records.', Music]
+                  ['Voice Consent', 'Check against authorized voice-consent records.', Activity]
                 ].map(([title, desc, Icon]) => (
                   <div key={title} className={`${card} rounded-2xl border p-7`}>
                     <Icon size={30} className="text-cyan-400" />
-                    <h3 className="mt-5 text-lg font-bold">{title}</h3>
-                    <p className={`mt-3 text-sm leading-7 ${muted}`}>{desc}</p>
+
+                    <h3 className="mt-5 text-lg font-bold">
+                      {title}
+                    </h3>
+
+                    <p className={`mt-3 text-sm leading-7 ${muted}`}>
+                      {desc}
+                    </p>
+
                     <span className="mt-5 inline-block rounded-full bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
                       Registry integration pending
                     </span>
                   </div>
                 ))}
-
               </div>
-
             </>
-
           )}
 
 
           {/* DEPLOYMENT */}
 
           {activeSection === 'deployment' && (
-
             <>
               <SectionTitle
                 title="Deployment Readiness"
@@ -1173,7 +1267,6 @@ function App() {
               />
 
               <div className="grid gap-5 md:grid-cols-2">
-
                 {[
                   ['Brand Guidelines', 'Check alignment with company brand standards.', Shield],
                   ['Regional Policies', 'Evaluate relevant regional publishing requirements.', Globe],
@@ -1182,25 +1275,28 @@ function App() {
                 ].map(([title, desc, Icon]) => (
                   <div key={title} className={`${card} rounded-2xl border p-7`}>
                     <Icon size={30} className="text-emerald-400" />
-                    <h3 className="mt-5 text-lg font-bold">{title}</h3>
-                    <p className={`mt-3 text-sm leading-7 ${muted}`}>{desc}</p>
+
+                    <h3 className="mt-5 text-lg font-bold">
+                      {title}
+                    </h3>
+
+                    <p className={`mt-3 text-sm leading-7 ${muted}`}>
+                      {desc}
+                    </p>
+
                     <span className="mt-5 inline-block rounded-full bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
                       Policy engine integration pending
                     </span>
                   </div>
                 ))}
-
               </div>
-
             </>
-
           )}
 
 
           {/* CERTIFICATES */}
 
           {activeSection === 'certificates' && (
-
             <>
               <SectionTitle
                 title="Release Certificates"
@@ -1208,17 +1304,19 @@ function App() {
               />
 
               <div className={`${card} rounded-3xl border p-8`}>
-
                 <div className="mx-auto max-w-2xl rounded-2xl border-2 border-violet-500/30 bg-gradient-to-br from-violet-500/5 to-cyan-500/5 p-8">
 
                   <div className="text-center">
                     <ShieldCheck className="mx-auto text-violet-400" size={55} />
+
                     <p className="mt-5 text-xs font-bold tracking-[0.3em] text-violet-400">
                       VERITRUST AI
                     </p>
+
                     <h2 className="mt-3 text-3xl font-bold">
                       Release Certificate
                     </h2>
+
                     <p className={`mt-3 text-sm ${muted}`}>
                       Media verification report template
                     </p>
@@ -1229,21 +1327,36 @@ function App() {
                   <div className="space-y-5 text-sm">
                     <div className="flex justify-between gap-4">
                       <span className={muted}>Asset</span>
-                      <span className="text-right font-semibold">
+
+                      <span className="break-all text-right font-semibold">
                         {analyzed ? file?.name : 'Awaiting asset'}
                       </span>
                     </div>
 
-                    <div className="flex justify-between">
-                      <span className={muted}>Review Score</span>
+                    <div className="flex justify-between gap-4">
+                      <span className={muted}>Asset ID</span>
+
                       <span className="font-semibold">
-                        {analyzed ? `${reviewResult?.score}% (demo)` : '--'}
+                        {analyzed ? reviewResult?.assetId : '--'}
                       </span>
                     </div>
 
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-4">
                       <span className={muted}>Decision</span>
-                      <span className="font-semibold">{decision || 'Pending'}</span>
+
+                      <span className={`font-semibold ${decisionColor(decision)}`}>
+                        {decision || 'Pending'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <p className={muted}>SHA-256 Hash</p>
+
+                      <p className="mt-2 break-all text-xs leading-6">
+                        {analyzed
+                          ? reviewResult?.sha256 || 'Not available'
+                          : '--'}
+                      </p>
                     </div>
 
                     <div className="flex justify-between">
@@ -1259,7 +1372,6 @@ function App() {
                     No cryptographic signature or verified release authorization
                     has been generated.
                   </p>
-
                 </div>
 
                 <button
@@ -1269,18 +1381,14 @@ function App() {
                   <Download size={19} />
                   Print / Save as PDF
                 </button>
-
               </div>
-
             </>
-
           )}
 
 
           {/* REGISTRY */}
 
           {activeSection === 'registry' && (
-
             <>
               <SectionTitle
                 title="Rights Registry"
@@ -1288,7 +1396,6 @@ function App() {
               />
 
               <div className="grid gap-5 md:grid-cols-3">
-
                 {[
                   ['Copyright Records', Copyright, 'Protected creative works'],
                   ['Trademark Records', ShieldCheck, 'Brand identity references'],
@@ -1296,25 +1403,28 @@ function App() {
                 ].map(([title, Icon, desc]) => (
                   <div key={title} className={`${card} rounded-2xl border p-7`}>
                     <Icon size={32} className="text-violet-400" />
-                    <h3 className="mt-5 font-bold">{title}</h3>
-                    <p className={`mt-2 text-sm ${muted}`}>{desc}</p>
+
+                    <h3 className="mt-5 font-bold">
+                      {title}
+                    </h3>
+
+                    <p className={`mt-2 text-sm ${muted}`}>
+                      {desc}
+                    </p>
+
                     <p className="mt-6 text-xs text-amber-400">
                       Demo interface · Registry connection pending
                     </p>
                   </div>
                 ))}
-
               </div>
-
             </>
-
           )}
 
 
           {/* SETTINGS */}
 
           {activeSection === 'settings' && (
-
             <>
               <SectionTitle
                 title="Workspace Settings"
@@ -1322,10 +1432,10 @@ function App() {
               />
 
               <div className={`${card} rounded-2xl border p-7`}>
-
                 <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-7">
                   <div>
                     <h3 className="font-bold">Appearance</h3>
+
                     <p className={`mt-2 text-sm ${muted}`}>
                       Choose your preferred workspace theme.
                     </p>
@@ -1342,6 +1452,7 @@ function App() {
                 <div className="flex items-center justify-between gap-4 pt-7">
                   <div>
                     <h3 className="font-bold">Account</h3>
+
                     <p className={`mt-2 text-sm ${muted}`}>
                       Signed in as {email}
                     </p>
@@ -1354,28 +1465,23 @@ function App() {
                     Log out
                   </button>
                 </div>
-
               </div>
-
             </>
-
           )}
 
 
           <footer className={`mt-12 border-t pt-7 text-center text-xs ${dark ? 'border-white/10 text-slate-500' : 'border-slate-200 text-slate-400'}`}>
             VeriTrust AI © 2026 · Responsible Media Intelligence
             <br />
+
             <span className="mt-2 inline-block">
               Prototype environment · Sample analytics are illustrative
             </span>
           </footer>
 
         </div>
-
       </main>
-
     </div>
-
   )
 }
 
