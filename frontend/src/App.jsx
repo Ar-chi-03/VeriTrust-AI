@@ -153,11 +153,17 @@ function App() {
       'image/webp',
       'video/mp4',
       'video/webm',
-      'video/quicktime'
+      'video/quicktime',
+      'audio/mpeg',
+      'audio/wav',
+      'audio/x-wav',
+      'audio/ogg',
+      'audio/mp4',
+      'audio/x-m4a'
     ]
 
     if (!validTypes.includes(selected.type)) {
-      setFileError('Please select a JPEG, PNG, WEBP image or MP4, WEBM, MOV video.')
+      setFileError('Please select a JPEG, PNG, WEBP image, MP4, WEBM, MOV video, or MP3, WAV, OGG, M4A audio file.')
       e.target.value = ''
       return
     }
@@ -712,39 +718,48 @@ function App() {
               </div>
 
 
-              <div className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard
-                  title="Total Reviews"
-                  value="1,284"
-                  change="+12.8% · Demo data"
-                  icon={FileCheck}
-                  color="text-violet-400 bg-violet-500"
-                />
+              {(() => {
+                const totalCount = history.length
+                const goCount = history.filter(h => h.status === 'GO').length
+                const flagCount = history.filter(h => h.status === 'FLAG').length
+                const blockCount = history.filter(h => h.status === 'BLOCK').length
+                const pct = (n) => (totalCount > 0 ? Math.round((n / totalCount) * 100) : 0)
+                return (
+                  <div className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+                    <StatCard
+                      title="Total Reviews"
+                      value={String(totalCount)}
+                      change="Live database count"
+                      icon={FileCheck}
+                      color="text-violet-400 bg-violet-500"
+                    />
 
-                <StatCard
-                  title="Approved Assets"
-                  value="956"
-                  change="68% · Demo data"
-                  icon={CheckCircle}
-                  color="text-emerald-400 bg-emerald-500"
-                />
+                    <StatCard
+                      title="Approved Assets"
+                      value={String(goCount)}
+                      change={`${pct(goCount)}% · Cleared (GO)`}
+                      icon={CheckCircle}
+                      color="text-emerald-400 bg-emerald-500"
+                    />
 
-                <StatCard
-                  title="Flagged Assets"
-                  value="218"
-                  change="22% · Demo data"
-                  icon={AlertTriangle}
-                  color="text-amber-400 bg-amber-500"
-                />
+                    <StatCard
+                      title="Flagged Assets"
+                      value={String(flagCount)}
+                      change={`${pct(flagCount)}% · Human review`}
+                      icon={AlertTriangle}
+                      color="text-amber-400 bg-amber-500"
+                    />
 
-                <StatCard
-                  title="Blocked Assets"
-                  value="110"
-                  change="10% · Demo data"
-                  icon={Ban}
-                  color="text-rose-400 bg-rose-500"
-                />
-              </div>
+                    <StatCard
+                      title="Blocked Assets"
+                      value={String(blockCount)}
+                      change={`${pct(blockCount)}% · Blocked`}
+                      icon={Ban}
+                      color="text-rose-400 bg-rose-500"
+                    />
+                  </div>
+                )
+              })()}
 
 
               {/* SAMPLE CHARTS */}
@@ -915,7 +930,7 @@ function App() {
                   <div>
                     <h3 className="text-xl font-bold">Upload your image</h3>
                     <p className={`mt-2 text-sm ${muted}`}>
-                      Supported formats: JPEG, PNG, WEBP, MP4, WEBM and MOV. Maximum size: 50 MB.
+                      Supported formats: JPEG, PNG, WEBP, MP4, WEBM, MOV, MP3, WAV, OGG and M4A. Maximum size: 50 MB.
                     </p>
                   </div>
                   <CloudUpload size={32} className="text-violet-400" />
@@ -928,7 +943,7 @@ function App() {
                   </div>
 
                   <h4 className="text-xl font-bold">
-                    Select an image or video to review
+                    Select an image, video, or audio file to review
                   </h4>
 
                   <p className={`mt-3 text-sm ${muted}`}>
@@ -941,7 +956,7 @@ function App() {
 
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/mp4,audio/x-m4a"
                     onChange={handleFile}
                     className="hidden"
                   />

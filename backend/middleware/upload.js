@@ -1,4 +1,4 @@
-﻿import multer from "multer";
+import multer from "multer";
 import path from "path";
 import crypto from "crypto";
 
@@ -22,13 +22,19 @@ const fileFilter = (req, file, cb) => {
     "image/webp",
     "video/mp4",
     "video/webm",
-    "video/quicktime"
+    "video/quicktime",
+    "audio/mpeg",
+    "audio/wav",
+    "audio/x-wav",
+    "audio/ogg",
+    "audio/mp4",
+    "audio/x-m4a"
   ];
 
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error("Only JPG, PNG, WEBP images and MP4, WEBM, MOV videos are allowed."));
+    cb(new Error("Only JPG, PNG, WEBP images, MP4, WEBM, MOV videos, and MP3, WAV, OGG, M4A audio files are allowed."));
   }
 };
 
