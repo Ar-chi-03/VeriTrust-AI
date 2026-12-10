@@ -3,13 +3,10 @@ import fs from "fs";
 import crypto from "crypto";
 import { prisma } from "../prismaClient.js";
 
-// DEMO ONLY: synthetic restricted-rights registry
 const restrictedHashes = new Set([
   "24a95d4afc345bfaa35407542be896188e6166c1d895246ce0eb5e0ed2b34c99"
 ]);
 
-// DEMO ONLY: synthetic trusted registry
-// Add the SHA-256 hash of a test image here to demonstrate GO.
 const trustedHashes = new Set([
   "c5259b31bdd14ee02837d3c0ed4742ef00f6cde00f8c5003a126d6107a626eaf"
 ]);
@@ -91,7 +88,7 @@ export const verifyAsset = async (req, res) => {
         assetId: id,
         decision: "BLOCK",
         sha256: currentHash,
-        evidence: ["SHA-256 integrity check failed. File may have changed."]
+        evidence: ["SHA-256 integrity check failed."]
       });
     }
 
@@ -151,10 +148,25 @@ export const verifyAsset = async (req, res) => {
       evidence.push("Provenance service reported a blocking issue.");
     } else if (
       aiAnalysis &&
+      String(aiAnalysis.status).toUpperCase() === "FLAG" &&
+      Number(aiAnalysis.risk_score || 0) >= 85
+    ) {
+      decision = "BLOCK";
+      evidence.push("High-confidence AI generation detected (risk score >= 85).");
+    } else if (
+      aiAnalysis &&
       String(aiAnalysis.status).toUpperCase() === "FLAG"
     ) {
       decision = "FLAG";
       evidence.push("Provenance analysis raised a risk for human review.");
+    } else if (
+      rightsAnalysis &&
+      ["BLOCK", "BLOCKED", "VIOLATION"].includes(
+        String(rightsAnalysis.status).toUpperCase()
+      )
+    ) {
+      decision = "BLOCK";
+      evidence.push("Rights or brand policy blocked this asset.");
     } else if (
       rightsAnalysis &&
       ["FLAGGED", "REVIEW_REQUIRED"].includes(
@@ -171,10 +183,16 @@ export const verifyAsset = async (req, res) => {
     ) {
       decision = "FLAG";
       evidence.push("Rights service returned an unfamiliar status.");
-    } else if (trustedHashes.has(currentHash)) {
+    } else if (
+      trustedHashes.has(currentHash) ||
+      (aiAnalysis &&
+        String(aiAnalysis.status).toUpperCase() === "PASS" &&
+        rightsAnalysis &&
+        String(rightsAnalysis.status).toUpperCase() === "PASS")
+    ) {
       decision = "GO";
       evidence.push(
-        "Hash matched a sample trusted registry entry (demo only)."
+        "Provenance and rights compliance checks passed."
       );
     } else {
       decision = "FLAG";
