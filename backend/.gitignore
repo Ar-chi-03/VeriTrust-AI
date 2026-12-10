@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Environment secrets
+.env
+.env.*
+
+# Generated Prisma client
+/generated/
+
+# Uploaded user files
+/uploads/*
+!/uploads/.gitkeep
+
+# Local AI tool configuration
+.agents/
+.claude/
+.windsurf/
+skills-lock.json
+
+# Logs
+*.log
+
+# Operating system files
+.DS_Store
+Thumbs.db
