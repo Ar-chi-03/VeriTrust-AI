@@ -14,6 +14,29 @@ const trustedHashes = new Set([
   "c5259b31bdd14ee02837d3c0ed4742ef00f6cde00f8c5003a126d6107a626eaf"
 ]);
 
+async function analyzeImage(url, fileBuffer, asset) {
+  const formData = new FormData();
+
+  formData.append(
+    "file",
+    new Blob([fileBuffer], {
+      type: asset.mimeType || "image/jpeg"
+    }),
+    asset.filename || "uploaded-image.jpg"
+  );
+
+  const response = await fetch(url, {
+    method: "POST",
+    body: formData
+  });
+
+  if (!response.ok) {
+    throw new Error(`Service returned HTTP ${response.status}`);
+  }
+
+  return await response.json();
+}
+
 export const verifyAsset = async (req, res) => {
   try {
     const id = Number(req.params.id);
@@ -51,6 +74,7 @@ export const verifyAsset = async (req, res) => {
     }
 
     const fileBuffer = fs.readFileSync(asset.filePath);
+
     const currentHash = crypto
       .createHash("sha256")
       .update(fileBuffer)
@@ -76,61 +100,101 @@ export const verifyAsset = async (req, res) => {
       "SHA-256 integrity check passed."
     ];
 
-    // Check synthetic restricted registry first.
+    let aiAnalysis = null;
+    let rightsAnalysis = null;
+
+    // 1. Run provenance analysis.
+    try {
+      aiAnalysis = await analyzeImage(
+        "http://127.0.0.1:8001/analyze/provenance",
+        fileBuffer,
+        asset
+      );
+
+      evidence.push(
+        `Provenance analysis completed: ${aiAnalysis.status}.`
+      );
+    } catch (error) {
+      console.error("Provenance service error:", error.message);
+      evidence.push("Provenance service unavailable.");
+    }
+
+    // 2. Run rights and compliance analysis.
+    try {
+      rightsAnalysis = await analyzeImage(
+        "http://127.0.0.1:8002/analyze",
+        fileBuffer,
+        asset
+      );
+
+      evidence.push(
+        `Rights analysis completed: ${rightsAnalysis.status}.`
+      );
+    } catch (error) {
+      console.error("Rights service error:", error.message);
+      evidence.push("Rights compliance service unavailable.");
+    }
+
+    let decision = "FLAG";
+
+    // 3. Apply the combined decision rules.
     if (restrictedHashes.has(currentHash)) {
+      decision = "BLOCK";
       evidence.push(
         "Hash matched a sample restricted-rights registry entry."
       );
-
-      await prisma.asset.update({
-        where: { id },
-        data: { status: "BLOCK" }
-      });
-
-      return res.json({
-        success: true,
-        assetId: id,
-        decision: "BLOCK",
-        sha256: currentHash,
-        evidence
-      });
-    }
-
-    // Check synthetic trusted registry.
-    if (trustedHashes.has(currentHash)) {
+    } else if (
+      aiAnalysis &&
+      String(aiAnalysis.status).toUpperCase() === "BLOCK"
+    ) {
+      decision = "BLOCK";
+      evidence.push("Provenance service reported a blocking issue.");
+    } else if (
+      aiAnalysis &&
+      String(aiAnalysis.status).toUpperCase() === "FLAG"
+    ) {
+      decision = "FLAG";
+      evidence.push("Provenance analysis raised a risk for human review.");
+    } else if (
+      rightsAnalysis &&
+      ["FLAGGED", "REVIEW_REQUIRED"].includes(
+        String(rightsAnalysis.status).toUpperCase()
+      )
+    ) {
+      decision = "FLAG";
+      evidence.push(
+        "Rights or brand policy requires human review."
+      );
+    } else if (
+      rightsAnalysis &&
+      String(rightsAnalysis.status).toUpperCase() !== "PASS"
+    ) {
+      decision = "FLAG";
+      evidence.push("Rights service returned an unfamiliar status.");
+    } else if (trustedHashes.has(currentHash)) {
+      decision = "GO";
       evidence.push(
         "Hash matched a sample trusted registry entry (demo only)."
       );
-
-      await prisma.asset.update({
-        where: { id },
-        data: { status: "GO" }
-      });
-
-      return res.json({
-        success: true,
-        assetId: id,
-        decision: "GO",
-        sha256: currentHash,
-        evidence
-      });
+    } else {
+      decision = "FLAG";
+      evidence.push(
+        "Provenance or rights clearance remains unverified."
+      );
     }
-
-    // Unknown provenance requires human review.
-    evidence.push(
-      "Provenance information has not yet been verified. Human review is recommended."
-    );
 
     await prisma.asset.update({
       where: { id },
-      data: { status: "FLAG" }
+      data: { status: decision }
     });
 
     return res.json({
       success: true,
       assetId: id,
-      decision: "FLAG",
+      decision,
       sha256: currentHash,
+      aiAnalysis,
+      rightsAnalysis,
       evidence
     });
 
