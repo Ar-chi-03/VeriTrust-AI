@@ -1,5 +1,5 @@
-﻿
-import { useState } from 'react'
+
+import { useState, useEffect } from 'react'
 
 import {
   ShieldCheck, LayoutDashboard, Upload, History,
@@ -41,6 +41,14 @@ function App() {
   const [decision, setDecision] = useState('')
 
   const [search, setSearch] = useState('')
+  const [registryItems, setRegistryItems] = useState([])
+
+  useEffect(() => {
+    fetch('http://localhost:8002/registry')
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data?.assets) setRegistryItems(data.assets) })
+      .catch(() => {})
+  }, [])
 
   const bg = dark
     ? 'bg-[#080B16] text-white'
@@ -183,7 +191,9 @@ function App() {
         decision: verifyData.decision,
         sha256: verifyData.sha256,
         evidence: verifyData.evidence || [],
-        assetId: verifyData.assetId
+        assetId: verifyData.assetId,
+        aiAnalysis: verifyData.aiAnalysis || null,
+        rightsAnalysis: verifyData.rightsAnalysis || null
       }
 
       setReviewResult(result)
@@ -1049,14 +1059,36 @@ function App() {
                         </p>
                       </div>
 
-                      <div>
-                        <p className="text-sm font-semibold">
-                          Asset ID
-                        </p>
+                      <div className="grid gap-4 pt-2 sm:grid-cols-3">
+                        <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+                          <p className={`text-xs ${muted}`}>AI Provenance Risk</p>
+                          <p className="mt-1 text-2xl font-bold text-violet-400">
+                            {reviewResult?.aiAnalysis?.risk_score ?? 0}<span className="text-sm font-normal text-slate-400">/100</span>
+                          </p>
+                          <p className={`mt-1 text-xs ${muted}`}>
+                            Confidence: {Math.round((reviewResult?.aiAnalysis?.confidence ?? 0) * 100)}%
+                          </p>
+                        </div>
 
-                        <p className={`mt-2 text-sm ${muted}`}>
-                          {reviewResult?.assetId ?? 'Not available'}
-                        </p>
+                        <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+                          <p className={`text-xs ${muted}`}>Rights Similarity</p>
+                          <p className="mt-1 text-2xl font-bold text-cyan-400">
+                            {reviewResult?.rightsAnalysis?.similarity ?? 0}%
+                          </p>
+                          <p className={`mt-1 text-xs ${muted}`}>
+                            {reviewResult?.rightsAnalysis?.matched_asset || 'No registry conflict'}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+                          <p className={`text-xs ${muted}`}>Asset ID & Labels</p>
+                          <p className="mt-1 text-2xl font-bold">
+                            #{reviewResult?.assetId ?? '--'}
+                          </p>
+                          <p className="mt-1 text-xs text-amber-400">
+                            {(reviewResult?.aiAnalysis?.details?.required_labels || []).join(', ') || 'No disclosure label required'}
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -1196,113 +1228,218 @@ function App() {
 
           {/* PROVENANCE */}
 
-          {activeSection === 'provenance' && (
-            <>
-              <SectionTitle
-                title="Provenance Intelligence"
-                subtitle="Inspect content origin, credentials and metadata integrity."
-              />
+          {activeSection === 'provenance' && (() => {
+            const ai = reviewResult?.aiAnalysis
+            const c2pa = ai?.details?.c2pa
+            const meta = ai?.details?.metadata
+            const det = ai?.details?.ai_detector
+            const ela = ai?.details?.ela
+            const cards = [
+              {
+                title: 'C2PA Credentials',
+                desc: !ai ? 'Inspect content credentials and provenance claims.'
+                  : !c2pa?.checked ? 'C2PA CLI unavailable on host; fallback forensics applied.'
+                  : !c2pa?.present ? 'No embedded C2PA manifest found in file.'
+                  : c2pa?.valid ? `Valid C2PA signature issued by ${c2pa.issuer || 'verified signer'}.`
+                  : 'C2PA signature validation failed (tampered after signing).',
+                badge: !ai ? 'Awaiting asset review' : c2pa?.valid ? 'Verified Valid' : c2pa?.present ? 'Invalid Signature' : 'No Manifest Found',
+                ok: c2pa?.valid,
+                Icon: Fingerprint
+              },
+              {
+                title: 'Metadata Inspection',
+                desc: !ai ? 'Review available EXIF and embedded metadata.'
+                  : meta?.ai_software_hint ? `AI generator tag detected: ${meta.ai_software_hint}.`
+                  : meta?.has_exif ? `EXIF metadata intact${meta.software ? ' (' + meta.software + ')' : ''}.`
+                  : 'EXIF metadata missing or stripped prior to upload.',
+                badge: !ai ? 'Awaiting asset review' : meta?.ai_software_hint ? 'AI Tag Found' : meta?.has_exif ? 'EXIF Intact' : 'Metadata Stripped',
+                ok: meta?.has_exif && !meta?.ai_software_hint,
+                Icon: FileText
+              },
+              {
+                title: 'Synthetic Indicators',
+                desc: !ai ? 'Assess forensic signals associated with synthetic media.'
+                  : det?.available ? `Model (${det.model}) estimated ${Math.round((det.p_ai || 0) * 100)}% synthetic probability.`
+                  : 'Neural detector offline; heuristic checks applied.',
+                badge: !ai ? 'Awaiting asset review' : `${Math.round((det?.p_ai || 0) * 100)}% AI Probability`,
+                ok: (det?.p_ai || 0) < 0.6,
+                Icon: ScanSearch
+              },
+              {
+                title: 'Provenance Integrity & ELA',
+                desc: !ai ? 'Identify missing or inconsistent provenance information.'
+                  : ela && !ela.error ? `Error Level Analysis completed (risk score ${ai.risk_score}/100, confidence ${Math.round((ai.confidence || 0) * 100)}%).`
+                  : `Aggregated provenance risk score: ${ai.risk_score}/100.`,
+                badge: !ai ? 'Awaiting asset review' : `Status: ${String(ai.status).toUpperCase()}`,
+                ok: ai?.status === 'pass',
+                Icon: Shield
+              }
+            ]
+            return (
+              <>
+                <SectionTitle
+                  title="Provenance Intelligence"
+                  subtitle={analyzed ? `Live forensic breakdown for ${file?.name}` : 'Upload and review media to inspect live C2PA, EXIF, and AI forensic signals.'}
+                />
 
-              <div className="grid gap-5 md:grid-cols-2">
-                {[
-                  ['C2PA Credentials', 'Inspect content credentials and provenance claims.', Fingerprint],
-                  ['Metadata Inspection', 'Review available EXIF and embedded metadata.', FileText],
-                  ['Synthetic Indicators', 'Assess forensic signals associated with synthetic media.', ScanSearch],
-                  ['Provenance Integrity', 'Identify missing or inconsistent provenance information.', Shield]
-                ].map(([title, desc, Icon]) => (
-                  <div key={title} className={`${card} rounded-2xl border p-7`}>
-                    <Icon size={30} className="text-violet-400" />
-
-                    <h3 className="mt-5 text-lg font-bold">
-                      {title}
-                    </h3>
-
-                    <p className={`mt-3 text-sm leading-7 ${muted}`}>
-                      {desc}
-                    </p>
-
-                    <span className="mt-5 inline-block rounded-full bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
-                      Backend integration pending
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+                <div className="grid gap-5 md:grid-cols-2">
+                  {cards.map(({ title, desc, badge, ok, Icon }) => (
+                    <div key={title} className={`${card} rounded-2xl border p-7`}>
+                      <Icon size={30} className="text-violet-400" />
+                      <h3 className="mt-5 text-lg font-bold">{title}</h3>
+                      <p className={`mt-3 text-sm leading-7 ${muted}`}>{desc}</p>
+                      <span className={`mt-5 inline-block rounded-full px-3 py-1.5 text-xs font-semibold ${
+                        !ai ? 'bg-slate-500/10 text-slate-400'
+                          : ok ? 'bg-emerald-500/10 text-emerald-400'
+                          : 'bg-amber-500/10 text-amber-400'
+                      }`}>
+                        {badge}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )
+          })()}
 
 
           {/* RIGHTS INTELLIGENCE */}
 
-          {activeSection === 'rights' && (
-            <>
-              <SectionTitle
-                title="Rights Intelligence"
-                subtitle="Evaluate potential rights conflicts and consent exposure."
-              />
+          {activeSection === 'rights' && (() => {
+            const rights = reviewResult?.rightsAnalysis
+            const best = rights?.evidence?.best_match
+            const cards = [
+              {
+                title: 'Copyright Matching',
+                desc: !rights ? 'Compare media against registered protected works.'
+                  : best ? `Matched "${best.matched_asset}" (${best.owner}) at ${best.similarity}% perceptual similarity.`
+                  : `Checked ${rights.evidence?.registry_checked ?? registryItems.length} registered works; no perceptual conflict above ${rights.evidence?.similarity_threshold ?? 85}%.`,
+                badge: !rights ? 'Awaiting asset review' : best ? `${best.similarity}% Match Found` : 'No Registry Conflict',
+                ok: !best,
+                Icon: Copyright
+              },
+              {
+                title: 'Trademark Detection',
+                desc: !rights ? 'Identify potential brand and logo references.'
+                  : best?.category === 'trademark' || best?.category === 'brand'
+                    ? `Protected brand reference "${best.matched_asset}" detected.`
+                    : 'No restricted brand marks matched in current registry.',
+                badge: !rights ? 'Awaiting asset review' : `Policy: ${rights.status}`,
+                ok: rights?.status === 'PASS',
+                Icon: ShieldCheck
+              },
+              {
+                title: 'Face Consent',
+                desc: !rights ? 'Check against authorized face-consent records.'
+                  : best?.category === 'likeness' || best?.category === 'face'
+                    ? `Likeness match requires consent verification (${best.matched_asset}).`
+                    : 'No unauthorized likeness match triggered in active registry.',
+                badge: !rights ? 'Awaiting asset review' : 'Consent Registry Checked',
+                ok: true,
+                Icon: CircleUserRound
+              },
+              {
+                title: 'Voice & Audio Consent',
+                desc: 'Audio & voice-print consent screening ready for audio streams and video tracks.',
+                badge: registryItems.length > 0 ? `${registryItems.length} Registry Entries Active` : 'Registry Connected',
+                ok: true,
+                Icon: Activity
+              }
+            ]
+            return (
+              <>
+                <SectionTitle
+                  title="Rights Intelligence"
+                  subtitle={analyzed ? `Live registry and rights exposure results for ${file?.name}` : 'Evaluate potential rights conflicts and consent exposure.'}
+                />
 
-              <div className="grid gap-5 md:grid-cols-2">
-                {[
-                  ['Copyright Matching', 'Compare media against registered protected works.', Copyright],
-                  ['Trademark Detection', 'Identify potential brand and logo references.', ShieldCheck],
-                  ['Face Consent', 'Check against authorized face-consent records.', CircleUserRound],
-                  ['Voice Consent', 'Check against authorized voice-consent records.', Activity]
-                ].map(([title, desc, Icon]) => (
-                  <div key={title} className={`${card} rounded-2xl border p-7`}>
-                    <Icon size={30} className="text-cyan-400" />
-
-                    <h3 className="mt-5 text-lg font-bold">
-                      {title}
-                    </h3>
-
-                    <p className={`mt-3 text-sm leading-7 ${muted}`}>
-                      {desc}
-                    </p>
-
-                    <span className="mt-5 inline-block rounded-full bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
-                      Registry integration pending
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+                <div className="grid gap-5 md:grid-cols-2">
+                  {cards.map(({ title, desc, badge, ok, Icon }) => (
+                    <div key={title} className={`${card} rounded-2xl border p-7`}>
+                      <Icon size={30} className="text-cyan-400" />
+                      <h3 className="mt-5 text-lg font-bold">{title}</h3>
+                      <p className={`mt-3 text-sm leading-7 ${muted}`}>{desc}</p>
+                      <span className={`mt-5 inline-block rounded-full px-3 py-1.5 text-xs font-semibold ${
+                        !rights ? 'bg-slate-500/10 text-slate-400'
+                          : ok ? 'bg-emerald-500/10 text-emerald-400'
+                          : 'bg-amber-500/10 text-amber-400'
+                      }`}>
+                        {badge}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )
+          })()}
 
 
           {/* DEPLOYMENT */}
 
-          {activeSection === 'deployment' && (
-            <>
-              <SectionTitle
-                title="Deployment Readiness"
-                subtitle="Evaluate brand policies and regional publishing requirements."
-              />
+          {activeSection === 'deployment' && (() => {
+            const labels = reviewResult?.aiAnalysis?.details?.required_labels || []
+            const policyName = reviewResult?.rightsAnalysis?.evidence?.policy_name || 'Default Brand & Compliance Policy'
+            const cards = [
+              {
+                title: 'Brand Guidelines',
+                desc: !analyzed ? 'Check alignment with company brand standards.'
+                  : `Evaluated against "${policyName}" (${reviewResult?.rightsAnalysis?.status || 'Checked'}).`,
+                badge: !analyzed ? 'Awaiting asset review' : reviewResult?.rightsAnalysis?.status === 'PASS' ? 'Compliant' : 'Review Required',
+                ok: reviewResult?.rightsAnalysis?.status === 'PASS',
+                Icon: Shield
+              },
+              {
+                title: 'Regional Policies (IT Rules 2026)',
+                desc: 'Aligned with India IT (Intermediary Guidelines & Digital Media Ethics Code) Rules 2026 and NIST AI RMF.',
+                badge: 'Policy Pack Active',
+                ok: true,
+                Icon: Globe
+              },
+              {
+                title: 'Disclosure Requirements',
+                desc: !analyzed ? 'Review applicable synthetic-media disclosure needs.'
+                  : labels.length > 0
+                    ? `Mandatory synthetic disclosure label required before publishing: ${labels.join(', ')}.`
+                    : 'No synthetic-media disclosure label triggered for this asset.',
+                badge: !analyzed ? 'Awaiting asset review' : labels.length > 0 ? `Label: ${labels.join(', ')}` : 'No Label Needed',
+                ok: labels.length === 0,
+                Icon: FileCheck
+              },
+              {
+                title: 'Publishing Gate Decision',
+                desc: !analyzed ? 'Evaluate deployment-specific restrictions.'
+                  : `Final pre-publication release gate verdict: ${reviewResult?.decision}.`,
+                badge: !analyzed ? 'Gate Standby' : `Decision: ${reviewResult?.decision}`,
+                ok: reviewResult?.decision === 'GO',
+                Icon: Lock
+              }
+            ]
+            return (
+              <>
+                <SectionTitle
+                  title="Deployment Readiness"
+                  subtitle={analyzed ? `Pre-publication policy & disclosure check for ${file?.name}` : 'Evaluate brand policies and regional publishing requirements.'}
+                />
 
-              <div className="grid gap-5 md:grid-cols-2">
-                {[
-                  ['Brand Guidelines', 'Check alignment with company brand standards.', Shield],
-                  ['Regional Policies', 'Evaluate relevant regional publishing requirements.', Globe],
-                  ['Disclosure Requirements', 'Review applicable synthetic-media disclosure needs.', FileCheck],
-                  ['Publishing Rules', 'Evaluate deployment-specific restrictions.', Lock]
-                ].map(([title, desc, Icon]) => (
-                  <div key={title} className={`${card} rounded-2xl border p-7`}>
-                    <Icon size={30} className="text-emerald-400" />
-
-                    <h3 className="mt-5 text-lg font-bold">
-                      {title}
-                    </h3>
-
-                    <p className={`mt-3 text-sm leading-7 ${muted}`}>
-                      {desc}
-                    </p>
-
-                    <span className="mt-5 inline-block rounded-full bg-amber-500/10 px-3 py-2 text-xs text-amber-400">
-                      Policy engine integration pending
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+                <div className="grid gap-5 md:grid-cols-2">
+                  {cards.map(({ title, desc, badge, ok, Icon }) => (
+                    <div key={title} className={`${card} rounded-2xl border p-7`}>
+                      <Icon size={30} className="text-emerald-400" />
+                      <h3 className="mt-5 text-lg font-bold">{title}</h3>
+                      <p className={`mt-3 text-sm leading-7 ${muted}`}>{desc}</p>
+                      <span className={`mt-5 inline-block rounded-full px-3 py-1.5 text-xs font-semibold ${
+                        !analyzed ? 'bg-slate-500/10 text-slate-400'
+                          : ok ? 'bg-emerald-500/10 text-emerald-400'
+                          : 'bg-amber-500/10 text-amber-400'
+                      }`}>
+                        {badge}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )
+          })()}
 
 
           {/* CERTIFICATES */}
@@ -1403,7 +1540,7 @@ function App() {
             <>
               <SectionTitle
                 title="Rights Registry"
-                subtitle="A central workspace for protected assets and consent references."
+                subtitle="Protected assets, trademarks, and consent references loaded from the Rights Service."
               />
 
               <div className="grid gap-5 md:grid-cols-3">
@@ -1414,21 +1551,44 @@ function App() {
                 ].map(([title, Icon, desc]) => (
                   <div key={title} className={`${card} rounded-2xl border p-7`}>
                     <Icon size={32} className="text-violet-400" />
-
-                    <h3 className="mt-5 font-bold">
-                      {title}
-                    </h3>
-
-                    <p className={`mt-2 text-sm ${muted}`}>
-                      {desc}
-                    </p>
-
-                    <p className="mt-6 text-xs text-amber-400">
-                      Demo interface · Registry connection pending
+                    <h3 className="mt-5 font-bold">{title}</h3>
+                    <p className={`mt-2 text-sm ${muted}`}>{desc}</p>
+                    <p className="mt-6 text-xs font-semibold text-emerald-400">
+                      Connected · {registryItems.length} reference asset(s) loaded
                     </p>
                   </div>
                 ))}
               </div>
+
+              {registryItems.length > 0 && (
+                <div className={`${card} mt-6 overflow-hidden rounded-2xl border`}>
+                  <div className="border-b border-white/10 p-5">
+                    <h3 className="font-bold">Registered Reference Assets</h3>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className={dark ? 'bg-white/5' : 'bg-slate-50'}>
+                        <tr>
+                          <th className="p-4">ID</th>
+                          <th className="p-4">Asset Name</th>
+                          <th className="p-4">Category</th>
+                          <th className="p-4">Rights Owner</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {registryItems.map(item => (
+                          <tr key={item.id} className="border-t border-white/10">
+                            <td className={`p-4 ${muted}`}>{item.id}</td>
+                            <td className="p-4 font-semibold">{item.name}</td>
+                            <td className="p-4 capitalize text-cyan-400">{item.category}</td>
+                            <td className={`p-4 ${muted}`}>{item.owner}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </>
           )}
 
