@@ -1,15 +1,16 @@
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 import {
   ShieldCheck, LayoutDashboard, Upload, History,
   Settings, FileCheck, AlertTriangle, Ban,
-  CheckCircle, Search, Bell, Sun, Moon,
+  CheckCircle, Bell, Sun, Moon,
   Menu, X, Image, Shield, Fingerprint,
   Copyright, Globe, Lock, ArrowUpRight,
   Activity, Eye, FileText, Download,
   ChevronRight, Sparkles, LogOut, Database,
-  CircleUserRound, CloudUpload, ScanSearch
+  CircleUserRound, CloudUpload, ScanSearch, ArrowLeftRight,
+  Info, BellOff, CheckCheck, ServerCrash , Plus
 } from 'lucide-react'
 
 import {
@@ -46,11 +47,98 @@ function App() {
   const [reviewNote, setReviewNote] = useState('')
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
 
+  const [profileOpen, setProfileOpen] = useState(false)
+  const profileRef = useRef(null)
+
+  const [notifOpen, setNotifOpen] = useState(false)
+  const notifRef = useRef(null)
+  const [notifications, setNotifications] = useState([])
+  const unreadCount = notifications.filter(n => !n.read).length
+
+  // Add a notification. type: 'go' | 'flag' | 'block' | 'error' | 'warning' | 'info'
+  const pushNotification = ({ type = 'info', title, message, section = null }) => {
+    setNotifications(prev => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type, title, message, section,
+        time: Date.now(),
+        read: false
+      },
+      ...prev
+    ].slice(0, 30))
+  }
+
+  const markAllRead = () =>
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+
+  const openNotification = (n) => {
+    setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))
+    if (n.section) setActiveSection(n.section)
+    setNotifOpen(false)
+  }
+
+  const timeAgo = (t) => {
+    const sec = Math.floor((Date.now() - t) / 1000)
+    if (sec < 60) return 'Just now'
+    const min = Math.floor(sec / 60)
+    if (min < 60) return `${min} min ago`
+    const hr = Math.floor(min / 60)
+    if (hr < 24) return `${hr} hr ago`
+    return new Date(t).toLocaleDateString()
+  }
+
+  // Close the profile / notification menus on outside click or Escape.
+  useEffect(() => {
+    if (!profileOpen && !notifOpen) return
+    const onClick = (e) => {
+      if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false)
+      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') { setProfileOpen(false); setNotifOpen(false) }
+    }
+    document.addEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [profileOpen, notifOpen])
+
+  const handleLogout = () => {
+    setProfileOpen(false)
+    setNotifOpen(false)
+    setNotifications([])
+    setPassword('')
+    setShowPassword(false)
+    setActiveSection('dashboard')
+    setLoggedIn(false)
+  }
+
+  // Switch account: sign out and clear the email so another account can sign in.
+  const handleSwitchAccount = () => {
+    setEmail('')
+    handleLogout()
+  }
+
+  // Display name and initial come from whichever email signed in.
+  const accountName = (() => {
+    const local = (email || '').split('@')[0].replace(/[._\-+0-9]+/g, ' ').trim()
+    if (!local) return email ? email.split('@')[0] : 'User'
+    return local.replace(/\b\w/g, c => c.toUpperCase())
+  })()
+  const accountInitial = (accountName.match(/[A-Za-z]/)?.[0] || email.charAt(0) || 'U').toUpperCase()
+
   useEffect(() => {
     fetch('http://localhost:8002/registry')
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data?.assets) setRegistryItems(data.assets) })
-      .catch(() => {})
+      .catch(() => pushNotification({
+        type: 'warning',
+        title: 'Rights service unreachable',
+        message: 'Could not load the rights registry on port 8002.',
+        section: 'registry'
+      }))
 
     fetch('http://localhost:5000/api/assets')
       .then(r => r.ok ? r.json() : null)
@@ -66,7 +154,11 @@ function App() {
           )
         }
       })
-      .catch(() => {})
+      .catch(() => pushNotification({
+        type: 'warning',
+        title: 'Backend unreachable',
+        message: 'Could not connect to the backend on port 5000.'
+      }))
   }, [])
 
   const submitHumanReview = async (humanDecision) => {
@@ -94,8 +186,20 @@ function App() {
         )
       )
       setReviewNote('')
+      pushNotification({
+        type: data.decision === 'GO' ? 'go' : data.decision === 'BLOCK' ? 'block' : 'flag',
+        title: `Human review recorded: ${data.decision}`,
+        message: `Asset #${reviewResult.assetId} was marked ${data.decision}.`,
+        section: 'evidence'
+      })
     } catch (err) {
       setFileError(err.message || 'Unable to submit human review.')
+      pushNotification({
+        type: 'error',
+        title: 'Human review failed',
+        message: err.message || 'Unable to submit human review.',
+        section: 'evidence'
+      })
     } finally {
       setReviewSubmitting(false)
     }
@@ -139,6 +243,11 @@ function App() {
     }
 
     setLoggedIn(true)
+    pushNotification({
+      type: 'info',
+      title: 'Signed in',
+      message: `Welcome to VeriTrust AI, ${email}.`
+    })
   }
 
 
@@ -271,12 +380,30 @@ function App() {
       setAnalyzed(true)
       setActiveSection('evidence')
 
+      const decisionText = {
+        GO: 'Cleared for publishing.',
+        FLAG: 'Needs human review before publishing.',
+        BLOCK: 'Blocked from publishing.'
+      }
+      pushNotification({
+        type: verifyData.decision === 'GO' ? 'go' : verifyData.decision === 'BLOCK' ? 'block' : 'flag',
+        title: `${file.name}: ${verifyData.decision}`,
+        message: decisionText[verifyData.decision] || 'Verification complete.',
+        section: 'evidence'
+      })
+
     } catch (error) {
       console.error('Analysis error:', error)
 
       setFileError(
         error.message || 'Something went wrong during verification.'
       )
+      pushNotification({
+        type: 'error',
+        title: 'Verification failed',
+        message: error.message || 'Something went wrong during verification.',
+        section: 'upload'
+      })
 
     } finally {
       setLoading(false)
@@ -373,154 +500,135 @@ function App() {
 
   if (!loggedIn) {
     return (
-      <div className="flex min-h-screen bg-[#080B16] text-white">
+      <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#080B16] text-white">
 
-        <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden p-12 lg:flex">
+        {/* Background: same violet → navy → cyan gradient and glows as before */}
+        <div className="absolute inset-0 bg-gradient-to-br from-violet-950 via-[#10152B] to-cyan-950" />
+        <div className="absolute -left-20 top-10 h-96 w-96 rounded-full bg-violet-600/30 blur-[140px]" />
+        <div className="absolute -right-20 bottom-0 h-96 w-96 rounded-full bg-cyan-500/20 blur-[140px]" />
+        <div className="absolute left-1/2 top-1/2 h-[28rem] w-[28rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-500/10 blur-[160px]" />
 
-          <div className="absolute inset-0 bg-gradient-to-br from-violet-950 via-[#10152B] to-cyan-950" />
-
-          <div className="absolute left-20 top-40 h-72 w-72 rounded-full bg-violet-600/30 blur-[120px]" />
-          <div className="absolute bottom-20 right-20 h-72 w-72 rounded-full bg-cyan-500/20 blur-[120px]" />
-
-          <div className="relative z-10 flex items-center gap-3">
-            <div className="rounded-xl bg-violet-600 p-3">
-              <ShieldCheck size={28} />
+        {/* Top bar */}
+        <header className="relative z-10 flex items-center justify-between px-6 py-5 md:px-12">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-violet-600 p-2.5 shadow-lg shadow-violet-900/40">
+              <ShieldCheck size={24} />
             </div>
-
-            <span className="text-2xl font-bold tracking-tight">
+            <span className="text-xl font-bold tracking-tight">
               VeriTrust <span className="text-violet-400">AI</span>
             </span>
           </div>
 
-          <div className="relative z-10 max-w-xl">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-500/10 px-4 py-2 text-xs text-violet-300">
-              <Sparkles size={15} />
-              INTELLIGENCE BEYOND AUTHENTICITY
-            </div>
-
-            <h1 className="text-6xl font-bold leading-tight">
-              Trust what
-              <br />
-              you <span className="bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">publish.</span>
-            </h1>
-
-            <p className="mt-7 max-w-md text-base leading-8 text-slate-300">
-              A unified intelligence platform for media provenance,
-              rights exposure and responsible digital publishing.
-            </p>
-
-            <div className="mt-12 grid grid-cols-3 gap-4">
-              {[
-                { icon: Fingerprint, label: 'Provenance' },
-                { icon: Copyright, label: 'Rights' },
-                { icon: Globe, label: 'Compliance' }
-              ].map((item, index) => (
-                <div key={index} className="rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
-                  <item.icon className="mb-4 text-violet-400" size={25} />
-                  <p className="text-sm font-semibold">{item.label}</p>
-                </div>
-              ))}
-            </div>
+          <div className="hidden items-center gap-2 rounded-full border border-violet-400/30 bg-violet-500/10 px-4 py-2 text-xs text-violet-300 sm:inline-flex">
+            <Sparkles size={14} />
+            INTELLIGENCE BEYOND AUTHENTICITY
           </div>
+        </header>
 
-          <p className="relative z-10 text-xs text-slate-500">
-            © 2026 VeriTrust AI · Responsible Media Intelligence
-          </p>
-        </div>
+        {/* Centered content */}
+        <main className="relative z-10 flex flex-1 items-center justify-center px-6 py-6">
+          <div className="flex w-full max-w-xl flex-col items-center">
 
-
-        <div className="flex flex-1 items-center justify-center p-6">
-          <div className="w-full max-w-md">
-
-            <div className="mb-10 lg:hidden">
-              <ShieldCheck className="mb-4 text-violet-400" size={40} />
-              <h1 className="text-3xl font-bold">VeriTrust AI</h1>
-            </div>
-
-            <div className="mb-9">
-              <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-violet-400">
-                Welcome back
-              </p>
-
-              <h2 className="text-4xl font-bold">
-                Sign in to your workspace
-              </h2>
-
-              <p className="mt-3 text-sm text-slate-400">
-                Access your media verification intelligence.
+            <div className="mb-7 text-center">
+              <h1 className="text-4xl font-bold leading-tight md:text-5xl">
+                Trust what you{' '}
+                <span className="bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">
+                  publish.
+                </span>
+              </h1>
+              <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-400">
+                A unified intelligence platform for media provenance,
+                rights exposure and responsible digital publishing.
               </p>
             </div>
 
-            <form onSubmit={handleLogin} className="space-y-6">
+            <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-7 shadow-2xl shadow-black/40 backdrop-blur-2xl md:p-8">
 
-              <div>
-                <label className="mb-2 block text-sm text-slate-300">
-                  Email address
-                </label>
-
-                <input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="you@company.com"
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-white outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
-                  required
-                />
+              <div className="mb-6 text-center">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-violet-400">
+                  Welcome back
+                </p>
+                <h2 className="text-2xl font-bold">
+                  Sign in to your workspace
+                </h2>
+                <p className="mt-2 text-sm text-slate-400">
+                  Access your media verification intelligence.
+                </p>
               </div>
 
-              <div>
-                <label className="mb-2 block text-sm text-slate-300">
-                  Password
-                </label>
+              <form onSubmit={handleLogin} className="space-y-4">
 
-                <div className="relative">
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">
+                    Email address
+                  </label>
                   <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-4 pr-14 text-white outline-none focus:border-violet-500"
+                    type="email"
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                     required
                   />
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-4 text-slate-400"
-                  >
-                    <Eye size={20} />
-                  </button>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between text-sm">
-                <label className="flex items-center gap-2 text-slate-400">
-                  <input type="checkbox" className="accent-violet-500" />
-                  Remember me
-                </label>
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-12 text-white outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-white"
+                      aria-label="Show or hide password"
+                    >
+                      <Eye size={19} />
+                    </button>
+                  </div>
+                </div>
 
-                <span className="text-violet-400">
-                  Demo access
+                <div className="flex items-center justify-between text-sm">
+                  <label className="flex items-center gap-2 text-slate-400">
+                    <input type="checkbox" className="accent-violet-500" />
+                    Remember me
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 py-3 font-bold shadow-lg shadow-violet-900/30 transition hover:scale-[1.02] hover:shadow-violet-500/20"
+                >
+                  Enter Workspace
+                  <ArrowUpRight size={19} />
+                </button>
+
+              </form>
+
+              <div className="mt-7 flex items-center gap-3 text-xs text-slate-500">
+                <span className="h-px flex-1 bg-white/10" />
+                <span className="flex items-center gap-1.5">
+                  <Lock size={13} className="text-violet-400" />
+                  Protected workspace
                 </span>
+                <span className="h-px flex-1 bg-white/10" />
               </div>
-
-              <button
-                type="submit"
-                className="flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 py-4 font-bold shadow-lg shadow-violet-900/30 transition hover:scale-[1.02] hover:shadow-violet-500/20"
-              >
-                Enter Workspace
-                <ArrowUpRight size={19} />
-              </button>
-
-            </form>
-
-            <div className="mt-8 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-xs leading-5 text-amber-200/80">
-              Demo login: enter any valid email address and a password.
-              This is a prototype login, not production authentication.
             </div>
 
           </div>
-        </div>
+        </main>
+
+        <footer className="relative z-10 pb-5 text-center text-xs text-slate-500">
+          © 2026 VeriTrust AI · Responsible Media Intelligence
+        </footer>
       </div>
     )
   }
@@ -579,25 +687,7 @@ function App() {
             )
           })}
         </nav>
-
-        <div className={`mt-6 rounded-2xl border p-4 ${card}`}>
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Activity size={17} className="text-emerald-400" />
-            System Status
-          </div>
-
-          <p className={`mt-2 text-xs ${muted}`}>
-            Verification workspace operational.
-          </p>
-
-          <div className="mt-4 flex items-center gap-2 text-xs text-emerald-400">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            Demo environment active
-          </div>
-        </div>
       </aside>
-
-
       {/* MAIN AREA */}
 
       <main className={`min-h-screen transition-all duration-300 ${sidebarOpen ? 'md:ml-72' : 'ml-0'}`}>
@@ -627,19 +717,103 @@ function App() {
 
           <div className="flex items-center gap-3">
 
-            <div className={`hidden items-center gap-2 rounded-xl border px-3 py-2 sm:flex ${card}`}>
-              <Search size={16} className={muted} />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search..."
-                className="w-28 bg-transparent text-sm outline-none md:w-40"
-              />
-            </div>
+            {/* NOTIFICATIONS */}
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={() => { setProfileOpen(false); setNotifOpen(open => !open) }}
+                className={`relative rounded-xl border p-3 transition hover:scale-105 ${card} ${notifOpen ? 'ring-2 ring-violet-400' : ''}`}
+                title="Notifications"
+                aria-haspopup="menu"
+                aria-expanded={notifOpen}
+              >
+                <Bell size={19} />
+                {unreadCount > 0 && (
+                  <span className={`absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ${dark ? 'ring-[#080B16]' : 'ring-white'}`}>
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
 
-            <button className={`rounded-xl border p-3 ${card}`}>
-              <Bell size={19} />
-            </button>
+              {notifOpen && (
+                <div
+                  role="menu"
+                  className={`absolute right-0 top-[calc(100%+12px)] z-50 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl ${dark ? 'border-white/10 bg-[#0F1424]/95 shadow-black/50' : 'border-slate-200 bg-white shadow-slate-300/50'}`}
+                >
+                  <div className={`flex items-center justify-between px-5 py-4 ${dark ? 'bg-gradient-to-br from-violet-600/20 via-transparent to-cyan-500/10' : 'bg-gradient-to-br from-violet-100 via-white to-cyan-50'}`}>
+                    <div>
+                      <p className="font-semibold">Notifications</p>
+                      <p className={`text-xs ${muted}`}>
+                        {unreadCount > 0 ? `${unreadCount} unread` : 'You\'re all caught up'}
+                      </p>
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        onClick={markAllRead}
+                        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${dark ? 'text-violet-300 hover:bg-white/5' : 'text-violet-600 hover:bg-violet-50'}`}
+                      >
+                        <CheckCheck size={14} />
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+
+                  <div className={`max-h-96 overflow-y-auto border-t p-2 ${dark ? 'border-white/10' : 'border-slate-100'}`}>
+                    {notifications.length === 0 ? (
+                      <div className="flex flex-col items-center px-6 py-10 text-center">
+                        <span className={`mb-3 flex h-12 w-12 items-center justify-center rounded-full ${dark ? 'bg-white/5 text-slate-400' : 'bg-slate-100 text-slate-400'}`}>
+                          <BellOff size={20} />
+                        </span>
+                        <p className="text-sm font-medium">No notifications yet</p>
+                        <p className={`mt-1 text-xs ${muted}`}>Verification results will appear here.</p>
+                      </div>
+                    ) : (
+                      notifications.map(n => {
+                        const style = {
+                          go: { Icon: CheckCircle, cls: 'bg-emerald-500/15 text-emerald-400' },
+                          flag: { Icon: AlertTriangle, cls: 'bg-amber-500/15 text-amber-400' },
+                          block: { Icon: Ban, cls: 'bg-rose-500/15 text-rose-400' },
+                          error: { Icon: X, cls: 'bg-rose-500/15 text-rose-400' },
+                          warning: { Icon: ServerCrash, cls: 'bg-amber-500/15 text-amber-400' },
+                          info: { Icon: Info, cls: dark ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-100 text-violet-600' }
+                        }[n.type] || { Icon: Info, cls: 'bg-violet-500/15 text-violet-300' }
+                        const NIcon = style.Icon
+                        return (
+                          <button
+                            key={n.id}
+                            role="menuitem"
+                            onClick={() => openNotification(n)}
+                            className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${dark ? 'hover:bg-white/5' : 'hover:bg-slate-50'} ${!n.read ? (dark ? 'bg-white/[0.03]' : 'bg-violet-50/50') : ''}`}
+                          >
+                            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${style.cls}`}>
+                              <NIcon size={17} />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-2">
+                                <span className={`truncate text-sm ${n.read ? 'font-medium' : 'font-semibold'}`}>{n.title}</span>
+                                {!n.read && <span className="h-2 w-2 shrink-0 rounded-full bg-violet-400" />}
+                              </span>
+                              <span className={`mt-0.5 block text-xs leading-5 ${muted}`}>{n.message}</span>
+                              <span className={`mt-1 block text-[11px] ${dark ? 'text-slate-500' : 'text-slate-400'}`}>{timeAgo(n.time)}</span>
+                            </span>
+                          </button>
+                        )
+                      })
+                    )}
+                  </div>
+
+                  {notifications.length > 0 && (
+                    <div className={`border-t p-2 ${dark ? 'border-white/10' : 'border-slate-100'}`}>
+                      <button
+                        onClick={() => setNotifications([])}
+                        className={`w-full rounded-xl py-2 text-xs font-medium transition ${dark ? 'text-slate-400 hover:bg-white/5 hover:text-white' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'}`}
+                      >
+                        Clear all
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <button
               onClick={() => setDark(!dark)}
@@ -649,18 +823,76 @@ function App() {
               {dark ? <Sun size={19} /> : <Moon size={19} />}
             </button>
 
-            <div className="hidden items-center gap-2 rounded-xl border border-white/10 p-2 sm:flex">
-              <CircleUserRound size={22} className="text-violet-400" />
-              <span className="text-xs font-semibold">Admin</span>
-            </div>
+            {/* PROFILE MENU */}
+            <div className="relative" ref={profileRef}>
+              <button
+                onClick={() => { setNotifOpen(false); setProfileOpen(open => !open) }}
+                className={`relative flex h-[46px] w-[46px] items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-600 text-base font-bold text-white shadow-lg shadow-violet-500/25 ring-2 transition hover:scale-105 ${profileOpen ? 'ring-violet-400' : dark ? 'ring-white/10' : 'ring-white'}`}
+                title="Account"
+                aria-haspopup="menu"
+                aria-expanded={profileOpen}
+              >
+                {accountInitial}
+                <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 bg-emerald-400 ${dark ? 'border-[#080B16]' : 'border-white'}`} />
+              </button>
 
-            <button
-              onClick={() => setLoggedIn(false)}
-              className={`rounded-xl p-3 ${button}`}
-              title="Log out"
-            >
-              <LogOut size={19} />
-            </button>
+              {profileOpen && (
+                <div
+                  role="menu"
+                  className={`absolute right-0 top-[calc(100%+12px)] z-50 w-72 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl ${dark ? 'border-white/10 bg-[#0F1424]/95 shadow-black/50' : 'border-slate-200 bg-white shadow-slate-300/50'}`}
+                >
+                  <div className={`p-5 ${dark ? 'bg-gradient-to-br from-violet-600/20 via-transparent to-cyan-500/10' : 'bg-gradient-to-br from-violet-100 via-white to-cyan-50'}`}>
+                    <p className={`mb-3 text-[11px] font-semibold uppercase tracking-widest ${dark ? 'text-violet-300' : 'text-violet-600'}`}>
+                      Signed in as
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-600 font-bold text-white shadow-lg shadow-violet-500/25">
+                        {accountInitial}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{accountName}</p>
+                        <p className={`truncate text-xs ${muted}`}>{email}</p>
+                      </div>
+                    </div>
+                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-medium text-emerald-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      Active session
+                    </div>
+                  </div>
+
+                  <div className={`border-t p-2 ${dark ? 'border-white/10' : 'border-slate-100'}`}>
+                    <button
+                      role="menuitem"
+                      onClick={handleSwitchAccount}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${dark ? 'hover:bg-white/5' : 'hover:bg-slate-50'}`}
+                    >
+                      <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${dark ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-100 text-violet-600'}`}>
+                        <ArrowLeftRight size={17} />
+                      </span>
+                      <span className="flex-1">
+                        <span className="block font-medium">Switch account</span>
+                        <span className={`block text-xs ${muted}`}>Sign in with another account</span>
+                      </span>
+                      <ChevronRight size={16} className={`${muted} transition group-hover:translate-x-0.5`} />
+                    </button>
+
+                    <button
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${dark ? 'hover:bg-rose-500/10' : 'hover:bg-rose-50'}`}
+                    >
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400">
+                        <LogOut size={17} />
+                      </span>
+                      <span className="flex-1">
+                        <span className="block font-medium text-rose-400">Log out</span>
+                        <span className={`block text-xs ${muted}`}>End this session</span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -677,10 +909,7 @@ function App() {
                 <div className="absolute bottom-0 right-1/4 h-40 w-40 rounded-full bg-cyan-400/20 blur-[80px]" />
 
                 <div className="relative z-10 max-w-2xl">
-                  <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs text-cyan-200">
-                    <Sparkles size={15} />
-                    INTELLIGENCE DASHBOARD
-                  </div>
+                 
 
                   <h1 className="text-4xl font-bold leading-tight md:text-5xl">
                     Trust begins
@@ -694,15 +923,16 @@ function App() {
                     Your central workspace for media authenticity,
                     rights exposure and deployment readiness.
                   </p>
+                 <button
+                  onClick={() => setActiveSection('upload')}
+                  className="mt-8 flex items-center gap-3 text-white font-semibold transition hover:text-violet-300"
+                >
+                   <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-violet-400/40 bg-violet-500/15 transition hover:bg-violet-500/30">
+                   <Plus size={21} />
+                    </span>
 
-                  <button
-                    onClick={() => setActiveSection('upload')}
-                    className="mt-8 flex items-center gap-3 rounded-xl bg-white px-6 py-4 font-bold text-slate-900 transition hover:scale-105"
-                  >
-                    <Upload size={19} />
-                    Review New Media
-                    <ArrowUpRight size={18} />
-                  </button>
+                    Review your media
+                </button>
                 </div>
 
                 <div className="absolute right-12 top-1/2 hidden -translate-y-1/2 lg:block">
@@ -771,7 +1001,7 @@ function App() {
                     <div>
                       <h3 className="font-bold">Review Activity</h3>
                       <p className={`mt-1 text-xs ${muted}`}>
-                        Weekly media review activity · Demo data
+                        Weekly media review activity
                       </p>
                     </div>
                     <Activity className="text-violet-400" />
@@ -839,54 +1069,6 @@ function App() {
                   </div>
                 </div>
               </div>
-
-
-              {/* INTELLIGENCE CARDS */}
-
-              <div className="mb-8">
-                <h3 className="mb-5 text-xl font-bold">
-                  Three Layers of Intelligence
-                </h3>
-
-                <div className="grid gap-5 lg:grid-cols-3">
-                  {[
-                    {
-                      icon: Fingerprint,
-                      title: 'Provenance Intelligence',
-                      desc: 'C2PA credentials, metadata integrity, synthetic-media indicators and content origin.',
-                      color: 'text-violet-400',
-                      tag: 'SOURCE AUTHENTICITY'
-                    },
-                    {
-                      icon: Copyright,
-                      title: 'Rights Intelligence',
-                      desc: 'Potential copyright matches, trademark exposure and identity consent risks.',
-                      color: 'text-cyan-400',
-                      tag: 'RIGHTS & CONSENT'
-                    },
-                    {
-                      icon: Globe,
-                      title: 'Deployment Readiness',
-                      desc: 'Brand policy validation and regional publishing requirements.',
-                      color: 'text-emerald-400',
-                      tag: 'POLICY COMPLIANCE'
-                    }
-                  ].map((item, index) => (
-                    <div key={index} className={`${card} group rounded-2xl border p-7 transition hover:-translate-y-1 hover:border-violet-500/50`}>
-                      <item.icon size={32} className={item.color} />
-                      <h4 className="mt-5 text-lg font-bold">{item.title}</h4>
-                      <p className={`mt-3 text-sm leading-7 ${muted}`}>
-                        {item.desc}
-                      </p>
-                      <p className={`mt-6 text-xs font-bold tracking-widest ${item.color}`}>
-                        {item.tag}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-
               {/* ILLUSTRATIVE RADAR CHART */}
 
               <div className={`${card} rounded-2xl border p-6`}>
@@ -921,16 +1103,15 @@ function App() {
             <>
               <SectionTitle
                 title="Media Review Studio"
-                subtitle="Upload an image to run the backend verification workflow."
               />
 
               <div className={`${card} rounded-3xl border p-7 md:p-10`}>
 
                 <div className="mb-7 flex items-center justify-between">
                   <div>
-                    <h3 className="text-xl font-bold">Upload your image</h3>
+                    <h3 className="text-xl font-bold">Upload your Media</h3>
                     <p className={`mt-2 text-sm ${muted}`}>
-                      Supported formats: JPEG, PNG, WEBP, MP4, WEBM, MOV, MP3, WAV, OGG and M4A. Maximum size: 50 MB.
+                         Supported formats: Images (JPG, JPEG, PNG, WEBP), Videos (MP4, WEBM, MOV), Audio (MP3, WAV, OGG, M4A). Maximum file size: 50 MB.
                     </p>
                   </div>
                   <CloudUpload size={32} className="text-violet-400" />
@@ -1002,6 +1183,12 @@ function App() {
                           src={preview}
                           controls
                           className="mt-6 max-h-80 w-full rounded-xl bg-black object-contain"
+                        />
+                      ) : file?.type?.startsWith('audio/') ? (
+                        <audio
+                          src={preview}
+                          controls
+                          className="mt-6 w-full"
                         />
                       ) : (
                         <img
@@ -1791,7 +1978,7 @@ function App() {
                   </div>
 
                   <button
-                    onClick={() => setLoggedIn(false)}
+                    onClick={handleLogout}
                     className="rounded-xl border border-rose-500/30 px-5 py-3 text-sm text-rose-400"
                   >
                     Log out
