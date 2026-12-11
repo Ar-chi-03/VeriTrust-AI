@@ -1,15 +1,16 @@
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 import {
   ShieldCheck, LayoutDashboard, Upload, History,
   Settings, FileCheck, AlertTriangle, Ban,
-  CheckCircle, Search, Bell, Sun, Moon,
+  CheckCircle, Bell, Sun, Moon,
   Menu, X, Image, Shield, Fingerprint,
   Copyright, Globe, Lock, ArrowUpRight,
   Activity, Eye, FileText, Download,
   ChevronRight, Sparkles, LogOut, Database,
-  CircleUserRound, CloudUpload, ScanSearch
+  CircleUserRound, CloudUpload, ScanSearch, ArrowLeftRight,
+  Info, BellOff, CheckCheck, ServerCrash
 } from 'lucide-react'
 
 import {
@@ -46,11 +47,98 @@ function App() {
   const [reviewNote, setReviewNote] = useState('')
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
 
+  const [profileOpen, setProfileOpen] = useState(false)
+  const profileRef = useRef(null)
+
+  const [notifOpen, setNotifOpen] = useState(false)
+  const notifRef = useRef(null)
+  const [notifications, setNotifications] = useState([])
+  const unreadCount = notifications.filter(n => !n.read).length
+
+  // Add a notification. type: 'go' | 'flag' | 'block' | 'error' | 'warning' | 'info'
+  const pushNotification = ({ type = 'info', title, message, section = null }) => {
+    setNotifications(prev => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type, title, message, section,
+        time: Date.now(),
+        read: false
+      },
+      ...prev
+    ].slice(0, 30))
+  }
+
+  const markAllRead = () =>
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })))
+
+  const openNotification = (n) => {
+    setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x))
+    if (n.section) setActiveSection(n.section)
+    setNotifOpen(false)
+  }
+
+  const timeAgo = (t) => {
+    const sec = Math.floor((Date.now() - t) / 1000)
+    if (sec < 60) return 'Just now'
+    const min = Math.floor(sec / 60)
+    if (min < 60) return `${min} min ago`
+    const hr = Math.floor(min / 60)
+    if (hr < 24) return `${hr} hr ago`
+    return new Date(t).toLocaleDateString()
+  }
+
+  // Close the profile / notification menus on outside click or Escape.
+  useEffect(() => {
+    if (!profileOpen && !notifOpen) return
+    const onClick = (e) => {
+      if (profileRef.current && !profileRef.current.contains(e.target)) setProfileOpen(false)
+      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false)
+    }
+    const onKey = (e) => {
+      if (e.key === 'Escape') { setProfileOpen(false); setNotifOpen(false) }
+    }
+    document.addEventListener('mousedown', onClick)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onClick)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [profileOpen, notifOpen])
+
+  const handleLogout = () => {
+    setProfileOpen(false)
+    setNotifOpen(false)
+    setNotifications([])
+    setPassword('')
+    setShowPassword(false)
+    setActiveSection('dashboard')
+    setLoggedIn(false)
+  }
+
+  // Switch account: sign out and clear the email so another account can sign in.
+  const handleSwitchAccount = () => {
+    setEmail('')
+    handleLogout()
+  }
+
+  // Display name and initial come from whichever email signed in.
+  const accountName = (() => {
+    const local = (email || '').split('@')[0].replace(/[._\-+0-9]+/g, ' ').trim()
+    if (!local) return email ? email.split('@')[0] : 'User'
+    return local.replace(/\b\w/g, c => c.toUpperCase())
+  })()
+  const accountInitial = (accountName.match(/[A-Za-z]/)?.[0] || email.charAt(0) || 'U').toUpperCase()
+
   useEffect(() => {
     fetch('http://localhost:8002/registry')
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (data?.assets) setRegistryItems(data.assets) })
-      .catch(() => {})
+      .catch(() => pushNotification({
+        type: 'warning',
+        title: 'Rights service unreachable',
+        message: 'Could not load the rights registry on port 8002.',
+        section: 'registry'
+      }))
 
     fetch('http://localhost:5000/api/assets')
       .then(r => r.ok ? r.json() : null)
@@ -66,7 +154,11 @@ function App() {
           )
         }
       })
-      .catch(() => {})
+      .catch(() => pushNotification({
+        type: 'warning',
+        title: 'Backend unreachable',
+        message: 'Could not connect to the backend on port 5000.'
+      }))
   }, [])
 
   const submitHumanReview = async (humanDecision) => {
@@ -94,8 +186,20 @@ function App() {
         )
       )
       setReviewNote('')
+      pushNotification({
+        type: data.decision === 'GO' ? 'go' : data.decision === 'BLOCK' ? 'block' : 'flag',
+        title: `Human review recorded: ${data.decision}`,
+        message: `Asset #${reviewResult.assetId} was marked ${data.decision}.`,
+        section: 'evidence'
+      })
     } catch (err) {
       setFileError(err.message || 'Unable to submit human review.')
+      pushNotification({
+        type: 'error',
+        title: 'Human review failed',
+        message: err.message || 'Unable to submit human review.',
+        section: 'evidence'
+      })
     } finally {
       setReviewSubmitting(false)
     }
@@ -139,6 +243,11 @@ function App() {
     }
 
     setLoggedIn(true)
+    pushNotification({
+      type: 'info',
+      title: 'Signed in',
+      message: `Welcome to VeriTrust AI, ${email}.`
+    })
   }
 
 
@@ -271,12 +380,30 @@ function App() {
       setAnalyzed(true)
       setActiveSection('evidence')
 
+      const decisionText = {
+        GO: 'Cleared for publishing.',
+        FLAG: 'Needs human review before publishing.',
+        BLOCK: 'Blocked from publishing.'
+      }
+      pushNotification({
+        type: verifyData.decision === 'GO' ? 'go' : verifyData.decision === 'BLOCK' ? 'block' : 'flag',
+        title: `${file.name}: ${verifyData.decision}`,
+        message: decisionText[verifyData.decision] || 'Verification complete.',
+        section: 'evidence'
+      })
+
     } catch (error) {
       console.error('Analysis error:', error)
 
       setFileError(
         error.message || 'Something went wrong during verification.'
       )
+      pushNotification({
+        type: 'error',
+        title: 'Verification failed',
+        message: error.message || 'Something went wrong during verification.',
+        section: 'upload'
+      })
 
     } finally {
       setLoading(false)
@@ -608,19 +735,103 @@ function App() {
 
           <div className="flex items-center gap-3">
 
-            <div className={`hidden items-center gap-2 rounded-xl border px-3 py-2 sm:flex ${card}`}>
-              <Search size={16} className={muted} />
-              <input
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                placeholder="Search..."
-                className="w-28 bg-transparent text-sm outline-none md:w-40"
-              />
-            </div>
+            {/* NOTIFICATIONS */}
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={() => { setProfileOpen(false); setNotifOpen(open => !open) }}
+                className={`relative rounded-xl border p-3 transition hover:scale-105 ${card} ${notifOpen ? 'ring-2 ring-violet-400' : ''}`}
+                title="Notifications"
+                aria-haspopup="menu"
+                aria-expanded={notifOpen}
+              >
+                <Bell size={19} />
+                {unreadCount > 0 && (
+                  <span className={`absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ${dark ? 'ring-[#080B16]' : 'ring-white'}`}>
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
 
-            <button className={`rounded-xl border p-3 ${card}`}>
-              <Bell size={19} />
-            </button>
+              {notifOpen && (
+                <div
+                  role="menu"
+                  className={`absolute right-0 top-[calc(100%+12px)] z-50 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl ${dark ? 'border-white/10 bg-[#0F1424]/95 shadow-black/50' : 'border-slate-200 bg-white shadow-slate-300/50'}`}
+                >
+                  <div className={`flex items-center justify-between px-5 py-4 ${dark ? 'bg-gradient-to-br from-violet-600/20 via-transparent to-cyan-500/10' : 'bg-gradient-to-br from-violet-100 via-white to-cyan-50'}`}>
+                    <div>
+                      <p className="font-semibold">Notifications</p>
+                      <p className={`text-xs ${muted}`}>
+                        {unreadCount > 0 ? `${unreadCount} unread` : 'You\'re all caught up'}
+                      </p>
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        onClick={markAllRead}
+                        className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${dark ? 'text-violet-300 hover:bg-white/5' : 'text-violet-600 hover:bg-violet-50'}`}
+                      >
+                        <CheckCheck size={14} />
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+
+                  <div className={`max-h-96 overflow-y-auto border-t p-2 ${dark ? 'border-white/10' : 'border-slate-100'}`}>
+                    {notifications.length === 0 ? (
+                      <div className="flex flex-col items-center px-6 py-10 text-center">
+                        <span className={`mb-3 flex h-12 w-12 items-center justify-center rounded-full ${dark ? 'bg-white/5 text-slate-400' : 'bg-slate-100 text-slate-400'}`}>
+                          <BellOff size={20} />
+                        </span>
+                        <p className="text-sm font-medium">No notifications yet</p>
+                        <p className={`mt-1 text-xs ${muted}`}>Verification results will appear here.</p>
+                      </div>
+                    ) : (
+                      notifications.map(n => {
+                        const style = {
+                          go: { Icon: CheckCircle, cls: 'bg-emerald-500/15 text-emerald-400' },
+                          flag: { Icon: AlertTriangle, cls: 'bg-amber-500/15 text-amber-400' },
+                          block: { Icon: Ban, cls: 'bg-rose-500/15 text-rose-400' },
+                          error: { Icon: X, cls: 'bg-rose-500/15 text-rose-400' },
+                          warning: { Icon: ServerCrash, cls: 'bg-amber-500/15 text-amber-400' },
+                          info: { Icon: Info, cls: dark ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-100 text-violet-600' }
+                        }[n.type] || { Icon: Info, cls: 'bg-violet-500/15 text-violet-300' }
+                        const NIcon = style.Icon
+                        return (
+                          <button
+                            key={n.id}
+                            role="menuitem"
+                            onClick={() => openNotification(n)}
+                            className={`flex w-full items-start gap-3 rounded-xl px-3 py-3 text-left transition ${dark ? 'hover:bg-white/5' : 'hover:bg-slate-50'} ${!n.read ? (dark ? 'bg-white/[0.03]' : 'bg-violet-50/50') : ''}`}
+                          >
+                            <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${style.cls}`}>
+                              <NIcon size={17} />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-2">
+                                <span className={`truncate text-sm ${n.read ? 'font-medium' : 'font-semibold'}`}>{n.title}</span>
+                                {!n.read && <span className="h-2 w-2 shrink-0 rounded-full bg-violet-400" />}
+                              </span>
+                              <span className={`mt-0.5 block text-xs leading-5 ${muted}`}>{n.message}</span>
+                              <span className={`mt-1 block text-[11px] ${dark ? 'text-slate-500' : 'text-slate-400'}`}>{timeAgo(n.time)}</span>
+                            </span>
+                          </button>
+                        )
+                      })
+                    )}
+                  </div>
+
+                  {notifications.length > 0 && (
+                    <div className={`border-t p-2 ${dark ? 'border-white/10' : 'border-slate-100'}`}>
+                      <button
+                        onClick={() => setNotifications([])}
+                        className={`w-full rounded-xl py-2 text-xs font-medium transition ${dark ? 'text-slate-400 hover:bg-white/5 hover:text-white' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'}`}
+                      >
+                        Clear all
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <button
               onClick={() => setDark(!dark)}
@@ -630,18 +841,76 @@ function App() {
               {dark ? <Sun size={19} /> : <Moon size={19} />}
             </button>
 
-            <div className="hidden items-center gap-2 rounded-xl border border-white/10 p-2 sm:flex">
-              <CircleUserRound size={22} className="text-violet-400" />
-              <span className="text-xs font-semibold">Admin</span>
-            </div>
+            {/* PROFILE MENU */}
+            <div className="relative" ref={profileRef}>
+              <button
+                onClick={() => { setNotifOpen(false); setProfileOpen(open => !open) }}
+                className={`relative flex h-[46px] w-[46px] items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-600 text-base font-bold text-white shadow-lg shadow-violet-500/25 ring-2 transition hover:scale-105 ${profileOpen ? 'ring-violet-400' : dark ? 'ring-white/10' : 'ring-white'}`}
+                title="Account"
+                aria-haspopup="menu"
+                aria-expanded={profileOpen}
+              >
+                {accountInitial}
+                <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 bg-emerald-400 ${dark ? 'border-[#080B16]' : 'border-white'}`} />
+              </button>
 
-            <button
-              onClick={() => setLoggedIn(false)}
-              className={`rounded-xl p-3 ${button}`}
-              title="Log out"
-            >
-              <LogOut size={19} />
-            </button>
+              {profileOpen && (
+                <div
+                  role="menu"
+                  className={`absolute right-0 top-[calc(100%+12px)] z-50 w-72 overflow-hidden rounded-2xl border shadow-2xl backdrop-blur-xl ${dark ? 'border-white/10 bg-[#0F1424]/95 shadow-black/50' : 'border-slate-200 bg-white shadow-slate-300/50'}`}
+                >
+                  <div className={`p-5 ${dark ? 'bg-gradient-to-br from-violet-600/20 via-transparent to-cyan-500/10' : 'bg-gradient-to-br from-violet-100 via-white to-cyan-50'}`}>
+                    <p className={`mb-3 text-[11px] font-semibold uppercase tracking-widest ${dark ? 'text-violet-300' : 'text-violet-600'}`}>
+                      Signed in as
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-blue-600 font-bold text-white shadow-lg shadow-violet-500/25">
+                        {accountInitial}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{accountName}</p>
+                        <p className={`truncate text-xs ${muted}`}>{email}</p>
+                      </div>
+                    </div>
+                    <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-medium text-emerald-400">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      Active session
+                    </div>
+                  </div>
+
+                  <div className={`border-t p-2 ${dark ? 'border-white/10' : 'border-slate-100'}`}>
+                    <button
+                      role="menuitem"
+                      onClick={handleSwitchAccount}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${dark ? 'hover:bg-white/5' : 'hover:bg-slate-50'}`}
+                    >
+                      <span className={`flex h-9 w-9 items-center justify-center rounded-lg ${dark ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-100 text-violet-600'}`}>
+                        <ArrowLeftRight size={17} />
+                      </span>
+                      <span className="flex-1">
+                        <span className="block font-medium">Switch account</span>
+                        <span className={`block text-xs ${muted}`}>Sign in with another account</span>
+                      </span>
+                      <ChevronRight size={16} className={`${muted} transition group-hover:translate-x-0.5`} />
+                    </button>
+
+                    <button
+                      role="menuitem"
+                      onClick={handleLogout}
+                      className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${dark ? 'hover:bg-rose-500/10' : 'hover:bg-rose-50'}`}
+                    >
+                      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-rose-500/15 text-rose-400">
+                        <LogOut size={17} />
+                      </span>
+                      <span className="flex-1">
+                        <span className="block font-medium text-rose-400">Log out</span>
+                        <span className={`block text-xs ${muted}`}>End this session</span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -1772,7 +2041,7 @@ function App() {
                   </div>
 
                   <button
-                    onClick={() => setLoggedIn(false)}
+                    onClick={handleLogout}
                     className="rounded-xl border border-rose-500/30 px-5 py-3 text-sm text-rose-400"
                   >
                     Log out
