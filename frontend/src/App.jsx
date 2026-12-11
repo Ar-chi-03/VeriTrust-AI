@@ -10,7 +10,7 @@ import {
   Activity, Eye, FileText, Download,
   ChevronRight, Sparkles, LogOut, Database,
   CircleUserRound, CloudUpload, ScanSearch, ArrowLeftRight,
-  Info, BellOff, CheckCheck, ServerCrash
+  Info, BellOff, CheckCheck, ServerCrash , Plus
 } from 'lucide-react'
 
 import {
@@ -687,25 +687,7 @@ function App() {
             )
           })}
         </nav>
-
-        <div className={`mt-6 rounded-2xl border p-4 ${card}`}>
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Activity size={17} className="text-emerald-400" />
-            System Status
-          </div>
-
-          <p className={`mt-2 text-xs ${muted}`}>
-            Verification workspace operational.
-          </p>
-
-          <div className="mt-4 flex items-center gap-2 text-xs text-emerald-400">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            All services online
-          </div>
-        </div>
       </aside>
-
-
       {/* MAIN AREA */}
 
       <main className={`min-h-screen transition-all duration-300 ${sidebarOpen ? 'md:ml-72' : 'ml-0'}`}>
@@ -927,10 +909,7 @@ function App() {
                 <div className="absolute bottom-0 right-1/4 h-40 w-40 rounded-full bg-cyan-400/20 blur-[80px]" />
 
                 <div className="relative z-10 max-w-2xl">
-                  <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs text-cyan-200">
-                    <Sparkles size={15} />
-                    INTELLIGENCE DASHBOARD
-                  </div>
+                 
 
                   <h1 className="text-4xl font-bold leading-tight md:text-5xl">
                     Trust begins
@@ -944,15 +923,16 @@ function App() {
                     Your central workspace for media authenticity,
                     rights exposure and deployment readiness.
                   </p>
+                 <button
+                  onClick={() => setActiveSection('upload')}
+                  className="mt-8 flex items-center gap-3 text-white font-semibold transition hover:text-violet-300"
+                >
+                   <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-violet-400/40 bg-violet-500/15 transition hover:bg-violet-500/30">
+                   <Plus size={21} />
+                    </span>
 
-                  <button
-                    onClick={() => setActiveSection('upload')}
-                    className="mt-8 flex items-center gap-3 rounded-xl bg-white px-6 py-4 font-bold text-slate-900 transition hover:scale-105"
-                  >
-                    <Upload size={19} />
-                    Review New Media
-                    <ArrowUpRight size={18} />
-                  </button>
+                    Review your media
+                </button>
                 </div>
 
                 <div className="absolute right-12 top-1/2 hidden -translate-y-1/2 lg:block">
@@ -1089,54 +1069,6 @@ function App() {
                   </div>
                 </div>
               </div>
-
-
-              {/* INTELLIGENCE CARDS */}
-
-              <div className="mb-8">
-                <h3 className="mb-5 text-xl font-bold">
-                  Three Layers of Intelligence
-                </h3>
-
-                <div className="grid gap-5 lg:grid-cols-3">
-                  {[
-                    {
-                      icon: Fingerprint,
-                      title: 'Provenance Intelligence',
-                      desc: 'C2PA credentials, metadata integrity, synthetic-media indicators and content origin.',
-                      color: 'text-violet-400',
-                      tag: 'SOURCE AUTHENTICITY'
-                    },
-                    {
-                      icon: Copyright,
-                      title: 'Rights Intelligence',
-                      desc: 'Potential copyright matches, trademark exposure and identity consent risks.',
-                      color: 'text-cyan-400',
-                      tag: 'RIGHTS & CONSENT'
-                    },
-                    {
-                      icon: Globe,
-                      title: 'Deployment Readiness',
-                      desc: 'Brand policy validation and regional publishing requirements.',
-                      color: 'text-emerald-400',
-                      tag: 'POLICY COMPLIANCE'
-                    }
-                  ].map((item, index) => (
-                    <div key={index} className={`${card} group rounded-2xl border p-7 transition hover:-translate-y-1 hover:border-violet-500/50`}>
-                      <item.icon size={32} className={item.color} />
-                      <h4 className="mt-5 text-lg font-bold">{item.title}</h4>
-                      <p className={`mt-3 text-sm leading-7 ${muted}`}>
-                        {item.desc}
-                      </p>
-                      <p className={`mt-6 text-xs font-bold tracking-widest ${item.color}`}>
-                        {item.tag}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-
               {/* ILLUSTRATIVE RADAR CHART */}
 
               <div className={`${card} rounded-2xl border p-6`}>
@@ -1171,16 +1103,15 @@ function App() {
             <>
               <SectionTitle
                 title="Media Review Studio"
-                subtitle="Upload an image to run the backend verification workflow."
               />
 
               <div className={`${card} rounded-3xl border p-7 md:p-10`}>
 
                 <div className="mb-7 flex items-center justify-between">
                   <div>
-                    <h3 className="text-xl font-bold">Upload your image</h3>
+                    <h3 className="text-xl font-bold">Upload your Media</h3>
                     <p className={`mt-2 text-sm ${muted}`}>
-                      Supported formats: JPEG, PNG, WEBP, MP4, WEBM, MOV, MP3, WAV, OGG and M4A. Maximum size: 50 MB.
+                         Supported formats: Images (JPG, JPEG, PNG, WEBP), Videos (MP4, WEBM, MOV), Audio (MP3, WAV, OGG, M4A). Maximum file size: 50 MB.
                     </p>
                   </div>
                   <CloudUpload size={32} className="text-violet-400" />
