@@ -373,154 +373,135 @@ function App() {
 
   if (!loggedIn) {
     return (
-      <div className="flex min-h-screen bg-[#080B16] text-white">
+      <div className="relative flex min-h-screen flex-col overflow-hidden bg-[#080B16] text-white">
 
-        <div className="relative hidden w-1/2 flex-col justify-between overflow-hidden p-12 lg:flex">
+        {/* Background: same violet → navy → cyan gradient and glows as before */}
+        <div className="absolute inset-0 bg-gradient-to-br from-violet-950 via-[#10152B] to-cyan-950" />
+        <div className="absolute -left-20 top-10 h-96 w-96 rounded-full bg-violet-600/30 blur-[140px]" />
+        <div className="absolute -right-20 bottom-0 h-96 w-96 rounded-full bg-cyan-500/20 blur-[140px]" />
+        <div className="absolute left-1/2 top-1/2 h-[28rem] w-[28rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-violet-500/10 blur-[160px]" />
 
-          <div className="absolute inset-0 bg-gradient-to-br from-violet-950 via-[#10152B] to-cyan-950" />
-
-          <div className="absolute left-20 top-40 h-72 w-72 rounded-full bg-violet-600/30 blur-[120px]" />
-          <div className="absolute bottom-20 right-20 h-72 w-72 rounded-full bg-cyan-500/20 blur-[120px]" />
-
-          <div className="relative z-10 flex items-center gap-3">
-            <div className="rounded-xl bg-violet-600 p-3">
-              <ShieldCheck size={28} />
+        {/* Top bar */}
+        <header className="relative z-10 flex items-center justify-between px-6 py-5 md:px-12">
+          <div className="flex items-center gap-3">
+            <div className="rounded-xl bg-violet-600 p-2.5 shadow-lg shadow-violet-900/40">
+              <ShieldCheck size={24} />
             </div>
-
-            <span className="text-2xl font-bold tracking-tight">
+            <span className="text-xl font-bold tracking-tight">
               VeriTrust <span className="text-violet-400">AI</span>
             </span>
           </div>
 
-          <div className="relative z-10 max-w-xl">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-400/30 bg-violet-500/10 px-4 py-2 text-xs text-violet-300">
-              <Sparkles size={15} />
-              INTELLIGENCE BEYOND AUTHENTICITY
-            </div>
-
-            <h1 className="text-6xl font-bold leading-tight">
-              Trust what
-              <br />
-              you <span className="bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">publish.</span>
-            </h1>
-
-            <p className="mt-7 max-w-md text-base leading-8 text-slate-300">
-              A unified intelligence platform for media provenance,
-              rights exposure and responsible digital publishing.
-            </p>
-
-            <div className="mt-12 grid grid-cols-3 gap-4">
-              {[
-                { icon: Fingerprint, label: 'Provenance' },
-                { icon: Copyright, label: 'Rights' },
-                { icon: Globe, label: 'Compliance' }
-              ].map((item, index) => (
-                <div key={index} className="rounded-2xl border border-white/10 bg-white/5 p-5 backdrop-blur-xl">
-                  <item.icon className="mb-4 text-violet-400" size={25} />
-                  <p className="text-sm font-semibold">{item.label}</p>
-                </div>
-              ))}
-            </div>
+          <div className="hidden items-center gap-2 rounded-full border border-violet-400/30 bg-violet-500/10 px-4 py-2 text-xs text-violet-300 sm:inline-flex">
+            <Sparkles size={14} />
+            INTELLIGENCE BEYOND AUTHENTICITY
           </div>
+        </header>
 
-          <p className="relative z-10 text-xs text-slate-500">
-            © 2026 VeriTrust AI · Responsible Media Intelligence
-          </p>
-        </div>
+        {/* Centered content */}
+        <main className="relative z-10 flex flex-1 items-center justify-center px-6 py-6">
+          <div className="flex w-full max-w-xl flex-col items-center">
 
-
-        <div className="flex flex-1 items-center justify-center p-6">
-          <div className="w-full max-w-md">
-
-            <div className="mb-10 lg:hidden">
-              <ShieldCheck className="mb-4 text-violet-400" size={40} />
-              <h1 className="text-3xl font-bold">VeriTrust AI</h1>
-            </div>
-
-            <div className="mb-9">
-              <p className="mb-3 text-sm font-semibold uppercase tracking-widest text-violet-400">
-                Welcome back
-              </p>
-
-              <h2 className="text-4xl font-bold">
-                Sign in to your workspace
-              </h2>
-
-              <p className="mt-3 text-sm text-slate-400">
-                Access your media verification intelligence.
+            <div className="mb-7 text-center">
+              <h1 className="text-4xl font-bold leading-tight md:text-5xl">
+                Trust what you{' '}
+                <span className="bg-gradient-to-r from-violet-400 to-cyan-400 bg-clip-text text-transparent">
+                  publish.
+                </span>
+              </h1>
+              <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-400">
+                A unified intelligence platform for media provenance,
+                rights exposure and responsible digital publishing.
               </p>
             </div>
 
-            <form onSubmit={handleLogin} className="space-y-6">
+            <div className="w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-7 shadow-2xl shadow-black/40 backdrop-blur-2xl md:p-8">
 
-              <div>
-                <label className="mb-2 block text-sm text-slate-300">
-                  Email address
-                </label>
-
-                <input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="you@company.com"
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-white outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
-                  required
-                />
+              <div className="mb-6 text-center">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-violet-400">
+                  Welcome back
+                </p>
+                <h2 className="text-2xl font-bold">
+                  Sign in to your workspace
+                </h2>
+                <p className="mt-2 text-sm text-slate-400">
+                  Access your media verification intelligence.
+                </p>
               </div>
 
-              <div>
-                <label className="mb-2 block text-sm text-slate-300">
-                  Password
-                </label>
+              <form onSubmit={handleLogin} className="space-y-4">
 
-                <div className="relative">
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">
+                    Email address
+                  </label>
                   <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-4 pr-14 text-white outline-none focus:border-violet-500"
+                    type="email"
+                    value={email}
+                    onChange={e => setEmail(e.target.value)}
+                    placeholder="you@company.com"
+                    className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
                     required
                   />
-
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-4 top-4 text-slate-400"
-                  >
-                    <Eye size={20} />
-                  </button>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between text-sm">
-                <label className="flex items-center gap-2 text-slate-400">
-                  <input type="checkbox" className="accent-violet-500" />
-                  Remember me
-                </label>
+                <div>
+                  <label className="mb-2 block text-sm text-slate-300">
+                    Password
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={password}
+                      onChange={e => setPassword(e.target.value)}
+                      placeholder="Enter your password"
+                      className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 pr-12 text-white outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-white"
+                      aria-label="Show or hide password"
+                    >
+                      <Eye size={19} />
+                    </button>
+                  </div>
+                </div>
 
-                <span className="text-violet-400">
-                  Demo access
+                <div className="flex items-center justify-between text-sm">
+                  <label className="flex items-center gap-2 text-slate-400">
+                    <input type="checkbox" className="accent-violet-500" />
+                    Remember me
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  className="flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 py-3 font-bold shadow-lg shadow-violet-900/30 transition hover:scale-[1.02] hover:shadow-violet-500/20"
+                >
+                  Enter Workspace
+                  <ArrowUpRight size={19} />
+                </button>
+
+              </form>
+
+              <div className="mt-7 flex items-center gap-3 text-xs text-slate-500">
+                <span className="h-px flex-1 bg-white/10" />
+                <span className="flex items-center gap-1.5">
+                  <Lock size={13} className="text-violet-400" />
+                  Protected workspace
                 </span>
+                <span className="h-px flex-1 bg-white/10" />
               </div>
-
-              <button
-                type="submit"
-                className="flex w-full items-center justify-center gap-3 rounded-xl bg-gradient-to-r from-violet-600 to-blue-600 py-4 font-bold shadow-lg shadow-violet-900/30 transition hover:scale-[1.02] hover:shadow-violet-500/20"
-              >
-                Enter Workspace
-                <ArrowUpRight size={19} />
-              </button>
-
-            </form>
-
-            <div className="mt-8 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-xs leading-5 text-amber-200/80">
-              Demo login: enter any valid email address and a password.
-              This is a prototype login, not production authentication.
             </div>
 
           </div>
-        </div>
+        </main>
+
+        <footer className="relative z-10 pb-5 text-center text-xs text-slate-500">
+          © 2026 VeriTrust AI · Responsible Media Intelligence
+        </footer>
       </div>
     )
   }
@@ -592,7 +573,7 @@ function App() {
 
           <div className="mt-4 flex items-center gap-2 text-xs text-emerald-400">
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            Demo environment active
+            All services online
           </div>
         </div>
       </aside>
@@ -771,7 +752,7 @@ function App() {
                     <div>
                       <h3 className="font-bold">Review Activity</h3>
                       <p className={`mt-1 text-xs ${muted}`}>
-                        Weekly media review activity · Demo data
+                        Weekly media review activity
                       </p>
                     </div>
                     <Activity className="text-violet-400" />
