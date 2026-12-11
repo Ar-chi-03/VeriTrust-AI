@@ -3,7 +3,7 @@ import {
   useState, useEffect, useRef } from 'react'
 
 import {
-  ShieldCheck, LayoutDashboard, Upload, History, Settings, FileCheck, AlertTriangle, Ban, CheckCircle, Bell, Sun, Moon, Menu, X, Image, Shield, Fingerprint, Copyright, Globe, Lock, ArrowUpRight, Activity, Eye, FileText, Download, ChevronRight, Sparkles, LogOut, Database, CircleUserRound, CloudUpload, ScanSearch, ArrowLeftRight, Info, BellOff, CheckCheck, ServerCrash, Plus
+  ShieldCheck, LayoutDashboard, Upload, History, Settings, FileCheck, AlertTriangle, Ban, CheckCircle, Bell, Sun, Moon, Menu, X, Image, Shield, Fingerprint, Copyright, Globe, Lock, ArrowUpRight, Activity, Eye, FileText, Download, ChevronRight, Sparkles, LogOut, Database, CircleUserRound, CloudUpload, ScanSearch, ArrowLeftRight, Info, BellOff, CheckCheck, ServerCrash, Plus, Palette, UserRound, SlidersHorizontal, BellRing, Server, Brain, RefreshCw
 } from 'lucide-react'
 
 import {
@@ -490,6 +490,88 @@ function App() {
 
 
   // LOGIN PAGE
+
+  
+  const [aiSensitivity, setAiSensitivity] = useState('medium')
+  const [missingProvenanceAlert, setMissingProvenanceAlert] = useState(true)
+  const [rightsMatchAlert, setRightsMatchAlert] = useState(true)
+  const [reviewRequiredAlert, setReviewRequiredAlert] = useState(true)
+  const [verificationCompleteAlert, setVerificationCompleteAlert] = useState(true)
+  const [serviceStatus, setServiceStatus] = useState({ backend: 'checking', ai: 'checking', rights: 'checking' })
+  const [checkingServices, setCheckingServices] = useState(false)
+  const [lastHealthCheck, setLastHealthCheck] = useState('')
+
+  const checkServiceHealth = async () => {
+    setCheckingServices(true)
+    setServiceStatus({ backend: 'checking', ai: 'checking', rights: 'checking' })
+    const ping = async (u) => {
+      try {
+        const r = await fetch(u)
+        return r.ok ? 'online' : 'offline'
+      } catch {
+        return 'offline'
+      }
+    }
+    const [backend, ai, rights] = await Promise.all([
+      ping('http://localhost:5000/api/assets'),
+      ping('http://localhost:8001/health'),
+      ping('http://localhost:8002/registry')
+    ])
+    setServiceStatus({ backend, ai, rights })
+    setLastHealthCheck(new Date().toLocaleTimeString())
+    setCheckingServices(false)
+  }
+
+  useEffect(() => {
+    if (activeSection === 'settings') checkServiceHealth()
+  }, [activeSection])
+
+  const SettingsCard = ({ icon: Icon, title, description, children }) => (
+    <div className={`${card} flex flex-col justify-between gap-5 rounded-2xl border p-7`}>
+      <div>
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-violet-500/15 p-2.5 text-violet-400"><Icon size={20} /></div>
+          <h3 className="text-lg font-bold">{title}</h3>
+        </div>
+        {description && <p className={`mt-2 text-xs leading-5 ${muted}`}>{description}</p>}
+      </div>
+      <div className="space-y-5">{children}</div>
+    </div>
+  )
+
+  const PreferenceToggle = ({ title, description, checked, onChange }) => (
+    <div className="flex items-center justify-between gap-4">
+      <div>
+        <p className="text-sm font-semibold">{title}</p>
+        <p className={`mt-1 text-xs leading-5 ${muted}`}>{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${checked ? 'bg-violet-600' : dark ? 'bg-white/15' : 'bg-slate-300'}`}
+      >
+        <span className={`inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
+      </button>
+    </div>
+  )
+
+  const ServiceRow = ({ icon: Icon, name, description, status }) => (
+    <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center gap-3">
+        <div className={`rounded-xl p-2.5 ${dark ? 'bg-white/5 text-slate-300' : 'bg-slate-100 text-slate-600'}`}><Icon size={18} /></div>
+        <div>
+          <p className="text-sm font-semibold">{name}</p>
+          <p className={`text-xs ${muted}`}>{description}</p>
+        </div>
+      </div>
+      <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${status === 'online' ? 'bg-emerald-500/10 text-emerald-400' : status === 'offline' ? 'bg-rose-500/10 text-rose-400' : 'bg-amber-500/10 text-amber-400'}`}>
+        <span className={`h-1.5 w-1.5 rounded-full ${status === 'online' ? 'bg-emerald-400' : status === 'offline' ? 'bg-rose-400' : 'animate-pulse bg-amber-400'}`} />
+        {status === 'online' ? 'Online' : status === 'offline' ? 'Offline' : 'Checking'}
+      </span>
+    </div>
+  )
 
   if (!loggedIn) {
     return (
