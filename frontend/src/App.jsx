@@ -1940,47 +1940,218 @@ function App() {
             <>
               <SectionTitle
                 title="Workspace Settings"
-                subtitle="Manage your interface preferences."
+                subtitle="Configure appearance, review sensitivity, alert preferences, and live service health."
               />
 
-              <div className={`${card} rounded-2xl border p-7`}>
-                <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-7">
-                  <div>
-                    <h3 className="font-bold">Appearance</h3>
-
-                    <p className={`mt-2 text-sm ${muted}`}>
-                      Choose your preferred workspace theme.
-                    </p>
+              <div className="mb-7 grid gap-5 xl:grid-cols-2">
+                {/* APPEARANCE */}
+                <SettingsCard icon={Palette} title="Appearance">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-semibold">Workspace theme</p>
+                      <p className={`mt-1 text-xs ${muted}`}>
+                        Currently using {dark ? 'Dark mode' : 'Light mode'}.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setDark(!dark)}
+                      className="flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white"
+                    >
+                      {dark ? <Sun size={18} /> : <Moon size={18} />}
+                      {dark ? 'Light mode' : 'Dark mode'}
+                    </button>
                   </div>
 
-                  <button
-                    onClick={() => setDark(!dark)}
-                    className="rounded-xl bg-violet-600 p-4 text-white"
-                  >
-                    {dark ? <Sun /> : <Moon />}
-                  </button>
-                </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      onClick={() => setDark(true)}
+                      className={`rounded-xl border p-4 text-left ${
+                        dark ? 'border-violet-500 bg-violet-500/10' : 'border-white/10'
+                      }`}
+                    >
+                      <div className="mb-3 flex h-12 items-center gap-1 rounded-lg bg-[#080B16] p-2">
+                        <span className="h-full w-3 rounded bg-violet-500" />
+                        <span className="h-2 w-8 rounded bg-slate-500" />
+                      </div>
+                      <p className="text-sm font-semibold">Dark</p>
+                    </button>
 
-                <div className="flex items-center justify-between gap-4 pt-7">
-                  <div>
-                    <h3 className="font-bold">Account</h3>
+                    <button
+                      onClick={() => setDark(false)}
+                      className={`rounded-xl border p-4 text-left ${
+                        !dark ? 'border-violet-500 bg-violet-500/10' : 'border-slate-200'
+                      }`}
+                    >
+                      <div className="mb-3 flex h-12 items-center gap-1 rounded-lg bg-slate-100 p-2">
+                        <span className="h-full w-3 rounded bg-violet-500" />
+                        <span className="h-2 w-8 rounded bg-slate-400" />
+                      </div>
+                      <p className="text-sm font-semibold">Light</p>
+                    </button>
+                  </div>
+                </SettingsCard>
 
-                    <p className={`mt-2 text-sm ${muted}`}>
-                      Signed in as {email}
-                    </p>
+                {/* ACCOUNT */}
+                <SettingsCard icon={UserRound} title="Account">
+                  <div className="flex items-center gap-4 rounded-xl bg-violet-500/5 p-4">
+                    <div className="rounded-full bg-violet-600/20 p-4 text-violet-400">
+                      <CircleUserRound size={28} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold">{accountName || 'Workspace Admin'}</p>
+                      <p className={`mt-1 break-all text-sm ${muted}`}>{email}</p>
+                      <span className="mt-2 inline-block rounded-full bg-amber-500/10 px-3 py-1 text-xs text-amber-400">
+                        Demo account
+                      </span>
+                    </div>
                   </div>
 
-                  <button
-                    onClick={handleLogout}
-                    className="rounded-xl border border-rose-500/30 px-5 py-3 text-sm text-rose-400"
-                  >
-                    Log out
-                  </button>
-                </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-semibold">Sign out</p>
+                      <p className={`mt-1 text-xs ${muted}`}>
+                        Leave your current workspace session.
+                      </p>
+                    </div>
+                    <button
+                      onClick={handleLogout}
+                      className="flex items-center gap-2 rounded-xl border border-rose-500/30 px-4 py-3 text-sm font-semibold text-rose-400"
+                    >
+                      <LogOut size={17} />
+                      Log out
+                    </button>
+                  </div>
+
+                  <p className={`text-xs leading-5 ${muted}`}>
+                    Authentication is currently demonstration-only. Password changes and account management are not yet available.
+                  </p>
+                </SettingsCard>
+
+                {/* VERIFICATION PREFERENCES */}
+                <SettingsCard
+                  icon={SlidersHorizontal}
+                  title="Verification Preferences"
+                  description="Set your preferred review sensitivity and provenance alert behavior."
+                >
+                  <div>
+                    <label className="mb-2 block text-sm font-semibold" htmlFor="aiSensitivity">
+                      AI-risk sensitivity
+                    </label>
+                    <select
+                      id="aiSensitivity"
+                      value={aiSensitivity}
+                      onChange={event => setAiSensitivity(event.target.value)}
+                      className={`w-full rounded-xl border px-4 py-3 text-sm outline-none focus:border-violet-500 ${
+                        dark
+                          ? 'border-white/10 bg-[#080B16] text-white'
+                          : 'border-slate-200 bg-white text-slate-900'
+                      }`}
+                    >
+                      <option value="low">Low – Fewer items sent for review</option>
+                      <option value="medium">Medium – Balanced review</option>
+                      <option value="high">High – More cautious review</option>
+                    </select>
+                  </div>
+
+                  <div className="border-t border-white/10 pt-5">
+                    <PreferenceToggle
+                      title="Missing provenance alerts"
+                      description="Show your preference for alerts when provenance information is missing."
+                      checked={missingProvenanceAlert}
+                      onChange={setMissingProvenanceAlert}
+                    />
+                  </div>
+                </SettingsCard>
+
+                {/* RIGHTS AND COMPLIANCE */}
+                <SettingsCard
+                  icon={ShieldCheck}
+                  title="Rights & Compliance"
+                  description="Choose which rights-related events you want to monitor."
+                >
+                  <PreferenceToggle
+                    title="Potential rights-match alerts"
+                    description="Enable your preference for alerts when an asset matches a registry entry."
+                    checked={rightsMatchAlert}
+                    onChange={setRightsMatchAlert}
+                  />
+                  <div className="border-t border-white/10 pt-5">
+                    <PreferenceToggle
+                      title="Review-required alerts"
+                      description="Enable your preference for alerts when an assessment requires human review."
+                      checked={reviewRequiredAlert}
+                      onChange={setReviewRequiredAlert}
+                    />
+                  </div>
+                </SettingsCard>
+
+                {/* NOTIFICATIONS */}
+                <SettingsCard
+                  icon={BellRing}
+                  title="Notifications"
+                  description="Manage your preferred verification notifications."
+                >
+                  <PreferenceToggle
+                    title="Verification completed"
+                    description="Receive an alert preference when a verification finishes."
+                    checked={verificationCompleteAlert}
+                    onChange={setVerificationCompleteAlert}
+                  />
+                </SettingsCard>
+
+                {/* SYSTEM STATUS */}
+                <SettingsCard
+                  icon={Server}
+                  title="System Status"
+                  description="Check whether the backend and analysis services are reachable."
+                >
+                  <ServiceRow
+                    icon={Server}
+                    name="Backend API"
+                    description="Node.js · Port 5000"
+                    status={serviceStatus.backend}
+                  />
+
+                  <div className="border-t border-white/10 pt-5">
+                    <ServiceRow
+                      icon={Brain}
+                      name="AI Provenance Service"
+                      description="FastAPI · Port 8001"
+                      status={serviceStatus.ai}
+                    />
+                  </div>
+
+                  <div className="border-t border-white/10 pt-5">
+                    <ServiceRow
+                      icon={ShieldCheck}
+                      name="Rights Compliance Service"
+                      description="FastAPI · Port 8002"
+                      status={serviceStatus.rights}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
+                    <p className={`text-xs ${muted}`}>
+                      {lastHealthCheck
+                        ? `Last checked: ${lastHealthCheck}`
+                        : 'Health check not completed yet.'}
+                    </p>
+                    <button
+                      onClick={checkServiceHealth}
+                      disabled={checkingServices}
+                      className="flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        size={16}
+                        className={checkingServices ? 'animate-spin' : ''}
+                      />
+                      {checkingServices ? 'Checking...' : 'Refresh status'}
+                    </button>
+                  </div>
+                </SettingsCard>
               </div>
             </>
           )}
-
 
           <footer className={`mt-12 border-t pt-7 text-center text-xs ${dark ? 'border-white/10 text-slate-500' : 'border-slate-200 text-slate-400'}`}>
             VeriTrust AI © 2026 · Responsible Media Intelligence
